@@ -23,6 +23,8 @@ export interface ApiEndpointDoc {
   status: number;
   response: string;
   errors: ApiErrorResponse[];
+  // No API key needed (and no { status, message, data } envelope).
+  public?: boolean;
 }
 
 // `process.env` isn't a real global in a Vite-bundled browser app (that's a webpack/CRA
@@ -74,8 +76,93 @@ export const API_ENDPOINTS: ApiEndpointDoc[] = [
       { status: 429, description: 'Rate limit exceeded.' },
     ],
   },
-  // 'wallet-topup' (/v1/wallet/topup) intentionally omitted from these docs for now -
-  // SMS/wallet crediting is web-only. The route itself is untouched, just hidden here.
+  {
+    id: 'packages-list',
+    group: 'Wallet',
+    method: 'GET',
+    path: '/public/packages',
+    public: true,
+    summary: 'List credit packages',
+    description: 'Lists the SMS credit packages you can buy. No API key needed, and the response is a plain array without the usual envelope.',
+    responseParams: [
+      { name: 'ghs', type: 'number', requirement: 'Optional', description: 'Package price. Send this value to the top-up endpoint.' },
+      { name: 'credits', type: 'integer', requirement: 'Optional', description: 'SMS credits in the package.' },
+      { name: 'label', type: 'string', requirement: 'Optional', description: 'Package name.' },
+      { name: 'badge', type: 'string', requirement: 'Optional', description: 'Promotional tag, or an empty string.' },
+    ],
+    status: 200,
+    response: `[
+  { "ghs": 50, "credits": 1000, "label": "Starter", "badge": "" }
+]`,
+    errors: [],
+  },
+  {
+    id: 'wallet-topup',
+    group: 'Wallet',
+    method: 'POST',
+    path: '/v1/wallet/topup',
+    summary: 'Buy a credit package',
+    description:
+      'Starts a package purchase. Send redirect: true and open the returned authorization_url to pay. A payment processing fee is added to the package price. Rate limited to 100 requests / 15 minutes per organization.',
+    requestParams: [
+      { name: 'ghs', type: 'number', requirement: 'Required', description: 'Must match the price of an active package.' },
+      { name: 'redirect', type: 'boolean', requirement: 'Required', description: 'Send true to get a hosted checkout URL.' },
+      { name: 'callbackUrl', type: 'string', requirement: 'Optional', description: 'Where the payer is sent after checkout.' },
+    ],
+    responseParams: [
+      { name: 'mode', type: 'string', requirement: 'Optional', description: '"checkout" when payment is required.' },
+      { name: 'reference', type: 'string', requirement: 'Optional', description: 'Pass this to the verify endpoint.' },
+      { name: 'amountGHS', type: 'number', requirement: 'Optional', description: 'Amount charged, including the processing fee.' },
+      { name: 'packageGhs', type: 'number', requirement: 'Optional', description: 'The package price.' },
+      { name: 'authorization_url', type: 'string', requirement: 'Optional', description: 'Checkout page to send the payer to.' },
+    ],
+    requestBody: `{
+  "ghs": 50,
+  "redirect": true,
+  "callbackUrl": "https://example.com/payment-done"
+}`,
+    status: 200,
+    response: `{
+  "status": "success",
+  "message": "Top-up initialized successfully.",
+  "data": {
+    "mode": "checkout",
+    "reference": "FLK-3f0c2b9e-6a1d-4c7e-9b52-8d4e1f0a7c33",
+    "amountGHS": 51,
+    "packageGhs": 50,
+    "authorization_url": "https://checkout.paystack.com/xxxxxxxx"
+  }
+}`,
+    errors: [
+      { status: 401, description: 'Invalid or missing API key.' },
+      { status: 422, description: 'Choose a valid credit package.' },
+      { status: 429, description: 'Rate limit exceeded.' },
+    ],
+  },
+  {
+    id: 'wallet-topup-verify',
+    group: 'Wallet',
+    method: 'GET',
+    path: '/v1/wallet/topup/verify/{reference}',
+    summary: 'Verify a purchase',
+    description: 'Call after the payer returns from checkout. Adds the credits if payment succeeded. Safe to call more than once.',
+    requestParams: [{ name: 'reference', type: 'string', requirement: 'Path', description: 'The reference from the top-up response.' }],
+    responseParams: [{ name: 'creditsBalance', type: 'integer', requirement: 'Optional', description: 'SMS credit balance after the purchase.' }],
+    status: 200,
+    response: `{
+  "status": "success",
+  "message": "Top-up verified successfully.",
+  "data": {
+    "creditsBalance": 2240
+  }
+}`,
+    errors: [
+      { status: 401, description: 'Invalid or missing API key.' },
+      { status: 402, description: 'Payment was not successful; no credits added.' },
+      { status: 403, description: 'The reference belongs to a different organization.' },
+      { status: 429, description: 'Rate limit exceeded.' },
+    ],
+  },
   {
     id: 'sender-ids-list',
     group: 'Sender IDs',
