@@ -50,7 +50,8 @@ api.interceptors.response.use(
         return api(original);
       } catch (refreshError) {
         refreshPromise = null;
-        window.location.href = '/login';
+        // A hard redirect here would wipe the idle-logout modal.
+        if (!useAuthStore.getState().idleExpired) window.location.href = '/login';
         return Promise.reject(refreshError);
       }
     }

@@ -9,7 +9,7 @@ import { cn } from '@/lib/utils';
 import { API_ENDPOINTS, STATUS_TEXT, apiBaseUrl, statusBadgeVariant, type ApiEndpointDoc, type ApiParam } from '@/lib/apiDocs';
 
 const GROUPS: { key: ApiEndpointDoc['group']; title: string; description: string }[] = [
-  { key: 'Wallet', title: 'Wallet', description: 'Check your organization’s SMS credit balance.' },
+  { key: 'Wallet', title: 'Wallet', description: 'Check your balance and buy SMS credit packages.' },
   { key: 'Sender IDs', title: 'Sender IDs', description: 'Register, list, check, and remove the names your messages send from.' },
   { key: 'Messages', title: 'Messages', description: 'Send SMS to a phone number, group, selection, or your full contact list.' },
 ];
@@ -18,18 +18,21 @@ function examplePathFor(e: ApiEndpointDoc): string {
   if (e.id === 'sender-ids-delete') return '/v1/sender-ids/665f1c2e9b1d4a0012a3f8d2';
   if (e.id === 'sender-ids-status') return '/v1/sender-ids/status?senderId=StPaulsChurch';
   if (e.id === 'messages-status') return '/v1/messages/665f1c2e9b1d4a0012a3f8f0/status';
+  if (e.id === 'wallet-topup-verify') return '/v1/wallet/topup/verify/FLK-3f0c2b9e-6a1d-4c7e-9b52-8d4e1f0a7c33';
   return e.path;
 }
 
 function buildHttpSample(e: ApiEndpointDoc): string {
-  const lines = [`${e.method} /api${examplePathFor(e)} HTTP/1.1`, 'Host: yourapp.flocktext.com', 'Authorization: Bearer flk_live_xxxxxxxxxxxxxxxxxxxx'];
+  const lines = [`${e.method} /api${examplePathFor(e)} HTTP/1.1`, 'Host: yourapp.flocktext.com'];
+  if (!e.public) lines.push('Authorization: Bearer flk_live_xxxxxxxxxxxxxxxxxxxx');
   if (e.requestBody) lines.push('Content-Type: application/json', '', e.requestBody);
   return lines.join('\n');
 }
 
 function buildCurlSample(e: ApiEndpointDoc): string {
   const url = `https://yourapp.flocktext.com/api${examplePathFor(e)}`;
-  const parts = [`curl -X ${e.method} '${url}'`, `-H 'Authorization: Bearer flk_live_xxxxxxxxxxxxxxxxxxxx'`];
+  const parts = [`curl -X ${e.method} '${url}'`];
+  if (!e.public) parts.push(`-H 'Authorization: Bearer flk_live_xxxxxxxxxxxxxxxxxxxx'`);
   if (e.requestBody) {
     parts.push(`-H 'Content-Type: application/json'`);
     parts.push(`-d '${e.requestBody.replace(/\s*\n\s*/g, ' ').trim()}'`);
@@ -246,7 +249,7 @@ export function DeveloperDocsPage() {
 
       <div className="mb-10">
         <h1 className="text-[26px] font-bold">FlockText Developer API</h1>
-        <p className="mt-1 text-sm text-muted-foreground">Reference for the external, API-key-authenticated integration surface at /api/v1.</p>
+        <p className="mt-1 text-sm text-muted-foreground">Reference for the external, API-key-authenticated integration surface.</p>
       </div>
 
       <div className="flex items-start gap-8">
@@ -281,7 +284,7 @@ export function DeveloperDocsPage() {
             <div className="flex items-start gap-2.5 rounded-lg border border-primary/30 bg-primary/5 p-4 text-sm">
               <Info className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
               <div>
-                All endpoints on this page are rate limited to <strong>100 requests / 15 minutes</strong> per organization. Manage
+                All API-key endpoints on this page are rate limited to <strong>100 requests / 15 minutes</strong> per organization. Manage
                 your keys from{' '}
                 <Link to="/app/settings" state={{ tab: 'developer' }} className="font-semibold text-primary underline underline-offset-2">
                   Settings → Developer
@@ -307,7 +310,7 @@ export function DeveloperDocsPage() {
 
           <section id="authentication" className="scroll-mt-6 space-y-4">
             <h2 className="text-2xl font-bold">Authentication</h2>
-            <p className="text-sm leading-relaxed text-muted-foreground">Every request must include your API key as a bearer token:</p>
+            <p className="text-sm leading-relaxed text-muted-foreground">Every request except List credit packages must include your API key as a bearer token:</p>
             <CodeBlock code="Authorization: Bearer flk_live_xxxxxxxxxxxxxxxxxxxx" />
             <p className="text-sm leading-relaxed text-muted-foreground">
               Generate a key from{' '}
@@ -326,7 +329,7 @@ export function DeveloperDocsPage() {
           <section id="response-format" className="scroll-mt-6 space-y-4">
             <h2 className="text-2xl font-bold">Response Format</h2>
             <p className="text-sm leading-relaxed text-muted-foreground">
-              Every response on this API - success or error - is wrapped in the same envelope:
+              Every response on this API except List credit packages - success or error - is wrapped in the same envelope:
             </p>
             <CodeBlock
               code={`{

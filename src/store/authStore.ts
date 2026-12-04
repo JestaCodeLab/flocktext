@@ -5,6 +5,10 @@ interface AuthState {
   session: Session | null;
   accessToken: string | null;
   refreshToken: string | null;
+  // True after an idle logout, until the user clicks through the modal.
+  idleExpired: boolean;
+  expireForIdle: () => void;
+  acknowledgeIdle: () => void;
   setSession: (session: Session, accessToken: string, refreshToken: string) => void;
   setAccessToken: (accessToken: string) => void;
   setTokens: (accessToken: string, refreshToken: string) => void;
@@ -15,6 +19,13 @@ interface AuthState {
 }
 
 const STORAGE_KEY = 'flocktext.auth';
+// Shared across tabs, so activity in one keeps the others signed in.
+export const LAST_ACTIVITY_KEY = 'flocktext.lastActivity';
+
+// The newest refresh token, which another tab may have rotated since this one loaded.
+export function persistedRefreshToken() {
+  return loadPersisted().refreshToken;
+}
 
 function loadPersisted(): Pick<AuthState, 'session' | 'accessToken' | 'refreshToken'> {
   try {
@@ -32,11 +43,20 @@ function persist(state: Pick<AuthState, 'session' | 'accessToken' | 'refreshToke
 
 export const useAuthStore = create<AuthState>((set, get) => ({
   ...loadPersisted(),
+  idleExpired: false,
+
+  expireForIdle: () => {
+    localStorage.removeItem(STORAGE_KEY);
+    set({ session: null, accessToken: null, refreshToken: null, idleExpired: true });
+  },
+
+  acknowledgeIdle: () => set({ idleExpired: false }),
 
   setSession: (session, accessToken, refreshToken) => {
     const next = { session, accessToken, refreshToken };
     persist(next);
-    set(next);
+    localStorage.setItem(LAST_ACTIVITY_KEY, String(Date.now()));
+    set({ ...next, idleExpired: false });
   },
 
   setAccessToken: (accessToken) => {

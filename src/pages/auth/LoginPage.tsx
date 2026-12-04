@@ -7,10 +7,13 @@ import { PasswordInput } from '@/components/ui/password-input';
 import { Label } from '@/components/ui/label';
 import { Button } from '@/components/ui/button';
 import { AuthLayout } from '@/pages/auth/AuthLayout';
+import { TurnstileWidget } from '@/components/auth/TurnstileWidget';
 import * as authApi from '@/api/auth';
 import { useAuthStore } from '@/store/authStore';
 import { apiErrorMessage } from '@/api/client';
 import { formatPhoneInput, normalizePhone } from '@/lib/phone';
+
+const TURNSTILE_ENABLED = Boolean(import.meta.env.VITE_TURNSTILE_SITE_KEY as string | undefined);
 
 export function LoginPage() {
   const navigate = useNavigate();
@@ -18,6 +21,9 @@ export function LoginPage() {
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
+  const [turnstileToken, setTurnstileToken] = useState('');
+  // Tokens are single-use, so a failed attempt remounts the widget for a new one.
+  const [attempt, setAttempt] = useState(0);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -25,9 +31,13 @@ export function LoginPage() {
       toast.error('Enter your mobile number and password.');
       return;
     }
+    if (TURNSTILE_ENABLED && !turnstileToken) {
+      toast.error('Please complete the verification challenge.');
+      return;
+    }
     setLoading(true);
     try {
-      const data = await authApi.login(normalizePhone(phone), password);
+      const data = await authApi.login(normalizePhone(phone), password, turnstileToken);
       setSession(
         { user: data.user, organization: data.organization, membership: data.membership },
         data.accessToken,
@@ -40,6 +50,8 @@ export function LoginPage() {
         navigate('/verify-otp', { state: { phone } });
         return;
       }
+      setTurnstileToken('');
+      setAttempt((n) => n + 1);
       toast.error(apiErrorMessage(err, 'Incorrect mobile number or password.'));
     } finally {
       setLoading(false);
@@ -81,7 +93,9 @@ export function LoginPage() {
           </Link>
         </div>
 
-        <Button type="submit" className="h-12 w-full rounded-full" size="lg" disabled={loading || !phone || !password}>
+        <TurnstileWidget key={attempt} onVerify={setTurnstileToken} onExpire={() => setTurnstileToken('')} />
+
+        <Button type="submit" className="h-12 w-full rounded-full" size="lg" disabled={loading || !phone || !password || (TURNSTILE_ENABLED && !turnstileToken)}>
           {loading ? 'Logging in…' : 'Log in'}
         </Button>
 
