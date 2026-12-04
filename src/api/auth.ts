@@ -29,8 +29,8 @@ export async function resendOtp(phone: string) {
   return data;
 }
 
-export async function login(phone: string, password: string) {
-  const { data } = await api.post<Session & AuthTokens>('/auth/login', { phone, password });
+export async function login(phone: string, password: string, turnstileToken?: string) {
+  const { data } = await api.post<Session & AuthTokens>('/auth/login', { phone, password, turnstileToken });
   return data;
 }
 
