@@ -15,6 +15,7 @@ import { ImportGroupPrompt } from '@/components/contacts/ImportGroupPrompt';
 import { deleteContact, bulkDeleteContacts, removeContactsFromGroup, type Contact } from '@/api/contacts';
 import { apiErrorMessage } from '@/api/client';
 import { useEntityLabels } from '@/lib/terminology';
+import { cn } from '@/lib/utils';
 import { getInitials, displayName } from '@/lib/name';
 
 function EmptyState({ message }: { message: string }) {
@@ -48,6 +49,8 @@ export function ContactsTable({
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [confirmingBulkDelete, setConfirmingBulkDelete] = useState(false);
   const [showGroupPrompt, setShowGroupPrompt] = useState(false);
+  // Mobile only: cards open the detail dialog by default; select mode turns taps into toggles.
+  const [selectMode, setSelectMode] = useState(false);
   const resolvedEmptyMessage = emptyMessage ?? `No ${entity.plural} yet.`;
 
   // Selection is scoped to whatever page/list is currently rendered - paging, searching,
@@ -132,45 +135,46 @@ export function ContactsTable({
   });
 
   return (
-    <div className="overflow-hidden rounded-2xl border border-border bg-card">
+    <div className="sm:overflow-hidden sm:rounded-2xl sm:border sm:border-border sm:bg-card">
+      {selectedIds.size > 0 && (
+        <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-secondary/40 px-4 py-2.5 sm:mb-0 sm:rounded-none sm:border-0 sm:border-b">
+          <div className="text-sm font-semibold">{selectedIds.size} selected</div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button size="sm" variant="ghost" onClick={() => setSelectedIds(new Set())}>
+              Clear
+            </Button>
+            {groupId ? (
+              <Button size="sm" variant="outline" disabled={bulkRemoveFromGroup.isPending} onClick={() => bulkRemoveFromGroup.mutate()}>
+                <UserMinus className="h-3.5 w-3.5" />
+                {bulkRemoveFromGroup.isPending ? 'Removing…' : 'Remove from group'}
+              </Button>
+            ) : (
+              <>
+                <Button size="sm" variant="outline" onClick={() => setShowGroupPrompt((v) => !v)}>
+                  <Users className="h-3.5 w-3.5" /> Add to group
+                </Button>
+                <Button size="sm" variant="destructive" onClick={() => setConfirmingBulkDelete(true)}>
+                  <Trash2 className="h-3.5 w-3.5" /> Delete
+                </Button>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+      {showGroupPrompt && !groupId && (
+        <div className="mb-2.5 rounded-xl border border-border bg-card px-4 pb-4 sm:mb-0 sm:rounded-none sm:border-0 sm:border-b">
+          <ImportGroupPrompt
+            contactIds={Array.from(selectedIds)}
+            onDone={() => {
+              setShowGroupPrompt(false);
+              setSelectedIds(new Set());
+            }}
+          />
+        </div>
+      )}
+
       {/* Desktop/tablet: full table with inline edit/delete actions. */}
       <div className="hidden sm:block">
-        {selectedIds.size > 0 && (
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-secondary/40 px-4 py-2.5">
-            <div className="text-sm font-semibold">{selectedIds.size} selected</div>
-            <div className="flex flex-wrap items-center gap-2">
-              <Button size="sm" variant="ghost" onClick={() => setSelectedIds(new Set())}>
-                Clear
-              </Button>
-              {groupId ? (
-                <Button size="sm" variant="outline" disabled={bulkRemoveFromGroup.isPending} onClick={() => bulkRemoveFromGroup.mutate()}>
-                  <UserMinus className="h-3.5 w-3.5" />
-                  {bulkRemoveFromGroup.isPending ? 'Removing…' : 'Remove from group'}
-                </Button>
-              ) : (
-                <>
-                  <Button size="sm" variant="outline" onClick={() => setShowGroupPrompt((v) => !v)}>
-                    <Users className="h-3.5 w-3.5" /> Add to group
-                  </Button>
-                  <Button size="sm" variant="destructive" onClick={() => setConfirmingBulkDelete(true)}>
-                    <Trash2 className="h-3.5 w-3.5" /> Delete
-                  </Button>
-                </>
-              )}
-            </div>
-          </div>
-        )}
-        {showGroupPrompt && !groupId && (
-          <div className="border-b border-border px-4 pb-4">
-            <ImportGroupPrompt
-              contactIds={Array.from(selectedIds)}
-              onDone={() => {
-                setShowGroupPrompt(false);
-                setSelectedIds(new Set());
-              }}
-            />
-          </div>
-        )}
         <Table>
           <TableHeader>
             <TableRow>
@@ -271,37 +275,79 @@ export function ContactsTable({
         </Table>
       </div>
 
-      {/* Mobile: tappable list, row opens ContactDetailDialog for edit/delete. */}
-      <div className="divide-y divide-border sm:hidden">
+      {/* Mobile: one card per contact; tapping opens ContactDetailDialog for edit/delete. */}
+      <div className="space-y-2.5 sm:hidden">
+        {!isLoading && !!contacts?.length && (
+          <div className="flex items-center justify-between gap-2">
+            {selectMode ? (
+              <button type="button" onClick={toggleSelectAll} className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
+                <Checkbox checked={allSelected} indeterminate={someSelected} aria-label={`Select all ${entity.plural}`} />
+                {allSelected ? 'Deselect all' : 'Select all'}
+              </button>
+            ) : (
+              <span />
+            )}
+            <Button
+              size="sm"
+              variant={selectMode ? 'default' : 'outline'}
+              onClick={() => {
+                setSelectMode((v) => !v);
+                setSelectedIds(new Set());
+                setShowGroupPrompt(false);
+              }}
+            >
+              {selectMode ? 'Done' : 'Select'}
+            </Button>
+          </div>
+        )}
         {isLoading &&
           Array.from({ length: 5 }).map((_, i) => (
-            <div key={i} className="flex items-center gap-3 px-3.5 py-3">
+            <div key={i} className="flex items-center gap-3 rounded-xl border border-border bg-card p-3.5">
               <Skeleton className="h-9 w-9 shrink-0 rounded-full" />
               <Skeleton className="h-4 w-full" />
             </div>
           ))}
-        {contacts?.map((c) => (
-          <button
-            key={c.id}
-            type="button"
-            onClick={() => setViewingContact(c)}
-            className="flex w-full items-center gap-3 px-3.5 py-3 text-left active:bg-secondary/60"
-          >
-            {displayName(c.name, c.phone) && (
-              <Avatar size="sm">
-                <AvatarFallback className="bg-chart-4/15 text-chart-4 font-semibold">{getInitials(c.name)}</AvatarFallback>
-              </Avatar>
-            )}
-            <div className="min-w-0 flex-1">
-              <div className="truncate text-sm font-semibold">{c.phone}</div>
-              {showNameColumn && (
-                <div className="truncate text-xs text-muted-foreground">{displayName(c.name, c.phone) || '—'}</div>
+        {contacts?.map((c) => {
+          const name = displayName(c.name, c.phone);
+          return (
+            <button
+              key={c.id}
+              type="button"
+              onClick={() => (selectMode ? toggleSelect(c.id) : setViewingContact(c))}
+              className={cn(
+                'flex w-full items-center gap-3 rounded-xl border bg-card p-3.5 text-left transition-colors active:bg-secondary/60',
+                selectMode && selectedIds.has(c.id) ? 'border-primary bg-primary/5' : 'border-border',
               )}
-            </div>
-            <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
-          </button>
-        ))}
-        {!isLoading && contacts?.length === 0 && <EmptyState message={resolvedEmptyMessage} />}
+            >
+              {selectMode && (
+                <Checkbox checked={selectedIds.has(c.id)} className="pointer-events-none" tabIndex={-1} aria-label={`Select ${c.name || c.phone}`} />
+              )}
+              {name && (
+                <Avatar>
+                  <AvatarFallback className="bg-chart-4/15 text-chart-4 font-semibold">{getInitials(c.name)}</AvatarFallback>
+                </Avatar>
+              )}
+              <div className="min-w-0 flex-1">
+                <div className="truncate text-sm font-semibold">{c.phone}</div>
+                {showNameColumn && <div className="truncate text-xs text-muted-foreground">{name || '—'}</div>}
+                <div className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
+                  <Users className="h-3 w-3 shrink-0" />
+                  <span className="truncate">{c.groupsText || 'No groups'}</span>
+                  <span className="shrink-0">·</span>
+                  <span className="shrink-0">
+                    {new Date(c.date).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}
+                  </span>
+                </div>
+              </div>
+              {!selectMode && <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />}
+            </button>
+          );
+        })}
+        {!isLoading && contacts?.length === 0 && (
+          <div className="rounded-xl border border-border bg-card">
+            <EmptyState message={resolvedEmptyMessage} />
+          </div>
+        )}
       </div>
 
       <ContactDetailDialog
