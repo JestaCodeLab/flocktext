@@ -449,7 +449,7 @@ export function ImportContactsWizard({
             placeholder={'+15551234567, Jane Doe\n+15559876543, John Smith'}
             value={pastedText}
             onChange={(e) => setPastedText(e.target.value)}
-            className="font-mono text-sm"
+            className="max-h-[30dvh] overflow-y-auto font-mono text-sm sm:max-h-[40dvh]"
           />
           <div className="mt-3.5">
             <div className="mb-1.5 text-xs font-semibold text-muted-foreground">What this should look like</div>
