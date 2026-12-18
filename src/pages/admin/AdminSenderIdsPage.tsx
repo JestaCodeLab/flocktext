@@ -15,6 +15,7 @@ import {
   Hourglass,
   BadgeCheck,
   XCircle,
+  ArrowRightLeft,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import toast from 'react-hot-toast';
@@ -25,6 +26,7 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { RejectSenderIdDialog } from '@/components/admin/RejectSenderIdDialog';
 import { EditSenderIdDialog, type EditSenderIdTarget } from '@/components/admin/EditSenderIdDialog';
+import { ReassignSenderIdDialog, type ReassignSenderIdTarget } from '@/components/admin/ReassignSenderIdDialog';
 import { DeleteSenderIdPermanentlyDialog } from '@/components/admin/DeleteSenderIdPermanentlyDialog';
 import { MobileList, MobileListCard, MobileListEmpty, MobileListRow } from '@/components/admin/MobileRecordList';
 import {
@@ -37,6 +39,7 @@ import {
   checkBmsStatus,
   restoreSenderId,
   permanentlyDeleteSenderId,
+  reassignSenderId,
 } from '@/api/adminSenderIds';
 import { apiErrorMessage } from '@/api/client';
 import { senderIdStatusLabel, senderIdStatusVariant, isBmsRejected } from '@/lib/senderIdStatus';
@@ -55,6 +58,7 @@ export function AdminSenderIdsPage() {
   const [activeTab, setActiveTab] = useState<ReviewTabKey>('pending');
   const [rejectTarget, setRejectTarget] = useState<AdminSenderIdRow | null>(null);
   const [editTarget, setEditTarget] = useState<(EditSenderIdTarget & { orgId: string }) | null>(null);
+  const [reassignTarget, setReassignTarget] = useState<ReassignSenderIdTarget | null>(null);
   const [permanentDeleteTarget, setPermanentDeleteTarget] = useState<AdminSenderIdRow | null>(null);
 
   function invalidate() {
@@ -135,6 +139,16 @@ export function AdminSenderIdsPage() {
     onError: (err) => toast.error(apiErrorMessage(err)),
   });
 
+  const reassign = useMutation({
+    mutationFn: (targetOrgId: string) => reassignSenderId(reassignTarget!.orgId, reassignTarget!.senderIdId, targetOrgId),
+    onSuccess: () => {
+      toast.success('Sender ID reassigned.');
+      setReassignTarget(null);
+      invalidate();
+    },
+    onError: (err) => toast.error(apiErrorMessage(err)),
+  });
+
   function openEdit(row: AdminSenderIdRow) {
     setEditTarget({ orgId: row.orgId, senderIdId: row.senderIdId, senderId: row.senderId, purpose: row.purpose });
   }
@@ -206,6 +220,14 @@ export function AdminSenderIdsPage() {
               <DropdownMenuSeparator />
             </>
           )}
+          <DropdownMenuItem
+            className="cursor-pointer"
+            onClick={() =>
+              setReassignTarget({ orgId: row.orgId, senderIdId: row.senderIdId, senderId: row.senderId, churchName: row.churchName })
+            }
+          >
+            <ArrowRightLeft className="h-3.5 w-3.5" /> Reassign to another org
+          </DropdownMenuItem>
           {/* Available regardless of status - an admin doesn't need the org to soft-delete
               it first (see api/controllers/adminSenderIdController.permanentlyDelete). */}
           <DropdownMenuItem variant="destructive" className="cursor-pointer" onClick={() => setPermanentDeleteTarget(row)}>
@@ -329,6 +351,12 @@ export function AdminSenderIdsPage() {
         onOpenChange={(open) => !open && setRejectTarget(null)}
         onConfirm={(reason) => reject.mutate(reason)}
         isPending={reject.isPending}
+      />
+      <ReassignSenderIdDialog
+        target={reassignTarget}
+        onOpenChange={(open) => !open && setReassignTarget(null)}
+        onConfirm={(targetOrgId) => reassign.mutate(targetOrgId)}
+        isPending={reassign.isPending}
       />
       <DeleteSenderIdPermanentlyDialog
         target={permanentDeleteTarget}

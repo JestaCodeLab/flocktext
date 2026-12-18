@@ -69,3 +69,12 @@ export async function permanentlyDeleteSenderId(orgId: string, senderIdId: strin
   const { data } = await adminApi.delete<{ deleted: boolean }>(`/admin/sender-ids/${orgId}/${senderIdId}`);
   return data;
 }
+
+// Moves the sender ID (status/BMS state intact) to another organization.
+export async function reassignSenderId(orgId: string, senderIdId: string, targetOrgId: string) {
+  const { data } = await adminApi.post<{ orgId: string; senderIdId: string; status: SenderIdStatus }>(
+    `/admin/sender-ids/${orgId}/${senderIdId}/reassign`,
+    { targetOrgId }
+  );
+  return data;
+}

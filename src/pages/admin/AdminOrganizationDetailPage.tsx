@@ -29,6 +29,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Coins,
+  ArrowRightLeft,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import toast from 'react-hot-toast';
@@ -49,6 +50,7 @@ import { AdminAddUserDialog } from '@/components/admin/AdminAddUserDialog';
 import { EditOrgUserDialog } from '@/components/admin/EditOrgUserDialog';
 import { DeleteOrgUserDialog } from '@/components/admin/DeleteOrgUserDialog';
 import { DeleteOrganizationDialog } from '@/components/admin/DeleteOrganizationDialog';
+import { ReassignSenderIdDialog, type ReassignSenderIdTarget } from '@/components/admin/ReassignSenderIdDialog';
 import { DeleteSenderIdPermanentlyDialog } from '@/components/admin/DeleteSenderIdPermanentlyDialog';
 import { SendOrgSmsDialog } from '@/components/admin/SendOrgSmsDialog';
 import { SendVerificationReminderDialog } from '@/components/admin/SendVerificationReminderDialog';
@@ -73,6 +75,7 @@ import {
   approveSenderId,
   rejectSenderId,
   editSenderId,
+  reassignSenderId,
   checkBmsStatus,
   restoreSenderId,
   permanentlyDeleteSenderId,
@@ -157,6 +160,7 @@ export function AdminOrganizationDetailPage() {
   const [rejectTarget, setRejectTarget] = useState<AdminSenderId | null>(null);
   const [permanentDeleteTarget, setPermanentDeleteTarget] = useState<AdminSenderId | null>(null);
   const [editTarget, setEditTarget] = useState<EditSenderIdTarget | null>(null);
+  const [reassignTarget, setReassignTarget] = useState<ReassignSenderIdTarget | null>(null);
   const [showAddUser, setShowAddUser] = useState(false);
   const [editUserTarget, setEditUserTarget] = useState<AdminOrgUser | null>(null);
   const [deleteUserTarget, setDeleteUserTarget] = useState<AdminOrgUser | null>(null);
@@ -276,6 +280,17 @@ export function AdminOrganizationDetailPage() {
     onSuccess: () => {
       toast.success('Sender ID restored — the organization can send with it again.');
       invalidate();
+    },
+    onError: (err) => toast.error(apiErrorMessage(err)),
+  });
+
+  const reassign = useMutation({
+    mutationFn: (targetOrgId: string) => reassignSenderId(id!, reassignTarget!.senderIdId, targetOrgId),
+    onSuccess: () => {
+      toast.success('Sender ID reassigned.');
+      setReassignTarget(null);
+      invalidate();
+      queryClient.invalidateQueries({ queryKey: ['admin-sender-ids-all'] });
     },
     onError: (err) => toast.error(apiErrorMessage(err)),
   });
@@ -406,6 +421,14 @@ export function AdminOrganizationDetailPage() {
               <DropdownMenuSeparator />
             </>
           )}
+          <DropdownMenuItem
+            className="cursor-pointer"
+            onClick={() =>
+              setReassignTarget({ orgId: id!, senderIdId: s.id, senderId: s.senderId, churchName: org.churchName })
+            }
+          >
+            <ArrowRightLeft className="h-3.5 w-3.5" /> Reassign to another org
+          </DropdownMenuItem>
           {/* Available regardless of status - an admin doesn't need the org to soft-delete
               it first (see api/controllers/adminSenderIdController.permanentlyDelete). */}
           <DropdownMenuItem variant="destructive" className="cursor-pointer" onClick={() => setPermanentDeleteTarget(s)}>
@@ -978,6 +1001,12 @@ export function AdminOrganizationDetailPage() {
         onOpenChange={(open) => !open && setRejectTarget(null)}
         onConfirm={(reason) => reject.mutate(reason)}
         isPending={reject.isPending}
+      />
+      <ReassignSenderIdDialog
+        target={reassignTarget}
+        onOpenChange={(open) => !open && setReassignTarget(null)}
+        onConfirm={(targetOrgId) => reassign.mutate(targetOrgId)}
+        isPending={reassign.isPending}
       />
       <DeleteSenderIdPermanentlyDialog
         target={permanentDeleteTarget}
