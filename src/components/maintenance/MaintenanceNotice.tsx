@@ -1,7 +1,7 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { Clock, Wrench } from 'lucide-react';
+import { Clock, Loader2, Wrench } from 'lucide-react';
 import { fetchMaintenance } from '@/api/maintenance';
 import { useMaintenanceStore } from '@/store/maintenanceStore';
 import { formatCountdown, useTargetCountdown } from '@/hooks/useTargetCountdown';
@@ -16,7 +16,7 @@ export function MaintenanceNotice() {
   const isAdmin = pathname.startsWith('/admin');
 
   const status = state?.status ?? 'none';
-  const { data } = useQuery({
+  const { data, isPending } = useQuery({
     queryKey: ['maintenance-status'],
     queryFn: fetchMaintenance,
     enabled: !isAdmin,
@@ -25,6 +25,18 @@ export function MaintenanceNotice() {
     refetchOnWindowFocus: true,
     retry: false,
   });
+
+  // Cover the app with a loader until the first status check answers, so a site that's under
+  // maintenance never flashes before the takeover. Mounted-only (the marketing pages are
+  // prerendered, so the loader must not be baked into that HTML) and capped at 4s so a slow
+  // or failed status call can never leave the app hidden.
+  const [mounted, setMounted] = useState(false);
+  const [gaveUp, setGaveUp] = useState(false);
+  useEffect(() => {
+    setMounted(true);
+    const id = setTimeout(() => setGaveUp(true), 4000);
+    return () => clearTimeout(id);
+  }, []);
 
   useEffect(() => {
     if (data) setState(data);
@@ -42,7 +54,17 @@ export function MaintenanceNotice() {
     return () => clearTimeout(id);
   }, [countdown, setState]);
 
-  if (isAdmin || !state || status === 'none') return null;
+  if (isAdmin) return null;
+
+  if (mounted && isPending && !state && !gaveUp) {
+    return (
+      <div role="status" aria-label="Loading" className="fixed inset-0 z-[100] flex items-center justify-center bg-background">
+        <Loader2 className="h-7 w-7 animate-spin text-muted-foreground" />
+      </div>
+    );
+  }
+
+  if (!state || status === 'none') return null;
 
   if (status === 'upcoming') {
     return (
