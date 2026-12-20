@@ -46,7 +46,7 @@ export function MaintenanceNotice() {
 
   if (status === 'upcoming') {
     return (
-      <div role="status" className="fixed bottom-4 left-1/2 z-[90] flex w-[calc(100%-2rem)] max-w-md -translate-x-1/2 items-center gap-3 rounded-xl border border-border bg-card px-4 py-3 shadow-lg">
+      <div role="status" className="fixed top-[max(0.75rem,env(safe-area-inset-top))] left-1/2 z-[90] md:top-auto md:bottom-4 flex w-[calc(100%-1.5rem)] max-w-md -translate-x-1/2 items-center gap-3 rounded-xl border border-border bg-card px-4 py-3 shadow-lg">
         <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-chart-1/15 text-chart-1">
           <Clock className="h-[18px] w-[18px]" />
         </div>
@@ -59,16 +59,16 @@ export function MaintenanceNotice() {
   }
 
   return (
-    <div className="fixed inset-0 z-[100] flex flex-col items-center justify-center overflow-y-auto bg-background px-6 text-center">
-      <div className="mb-6 flex h-16 w-16 items-center justify-center rounded-full bg-primary/15 text-primary">
-        <Wrench className="h-7 w-7" />
+    <div className="fixed inset-0 z-[100] flex flex-col items-center justify-center overflow-y-auto bg-background px-6 py-[max(1.5rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))] text-center">
+      <div className="mb-5 flex h-14 w-14 items-center justify-center rounded-full bg-primary/15 text-primary sm:mb-6 sm:h-16 sm:w-16">
+        <Wrench className="h-6 w-6 sm:h-7 sm:w-7" />
       </div>
-      <h1 className="mb-2 text-[26px] font-extrabold">We'll be right back</h1>
-      <p className="mb-8 max-w-md text-sm text-muted-foreground">{state.message}</p>
+      <h1 className="mb-2 text-2xl font-extrabold sm:text-3xl">We'll be right back</h1>
+      <p className="mb-8 max-w-md text-sm break-words sm:text-base text-muted-foreground">{state.message}</p>
       {state.endsAt && countdown ? (
         <>
           <div className="mb-1 text-xs font-semibold tracking-wide text-muted-foreground uppercase">Expected back in</div>
-          <div className="text-4xl font-extrabold tabular-nums">{formatCountdown(countdown)}</div>
+          <div className="text-3xl font-extrabold tabular-nums sm:text-5xl">{formatCountdown(countdown)}</div>
         </>
       ) : (
         <div className="text-sm font-semibold text-muted-foreground">We'll be back as soon as we can.</div>
