@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { LayoutDashboard, Building2, CreditCard, BadgeCheck, ChevronDown, ShieldCheck, Puzzle, Megaphone, Settings, Send, Receipt, LifeBuoy, Menu, History, PlayCircle } from 'lucide-react';
+import { LayoutDashboard, Building2, CreditCard, BadgeCheck, ChevronDown, ShieldCheck, Puzzle, Megaphone, Settings, Send, Receipt, LifeBuoy, Menu, History, PlayCircle, Wrench } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useAdminAuthStore } from '@/store/adminAuthStore';
 import { adminLogout } from '@/api/adminAuth';
@@ -27,7 +27,8 @@ const navItems = [
   { to: '/admin/activity-logs', label: 'Activity Logs', icon: History },
 ];
 
-const bottomNavItems = [{ to: '/admin/tickets', label: 'Support Tickets', icon: LifeBuoy }];
+const bottomNavItems = [
+  { to: '/admin/maintenance', label: 'Maintenance', icon: Wrench },{ to: '/admin/tickets', label: 'Support Tickets', icon: LifeBuoy }];
 
 function navLinkClass(isActive: boolean) {
   return cn(

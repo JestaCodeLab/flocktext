@@ -1,5 +1,7 @@
 import axios, { AxiosError, type InternalAxiosRequestConfig } from 'axios';
 import { useAuthStore } from '@/store/authStore';
+import type { MaintenanceState } from '@/api/maintenance';
+import { useMaintenanceStore } from '@/store/maintenanceStore';
 
 export const api = axios.create({
   baseURL: import.meta.env.VITE_API_URL || 'http://localhost:5000/api',
@@ -37,6 +39,11 @@ async function refreshAccessToken(): Promise<string> {
 api.interceptors.response.use(
   (res) => res,
   async (error: AxiosError) => {
+    // The API answers 503 + a `maintenance` payload to everything while maintenance is active -
+    // show the maintenance screen right away rather than waiting for the next status poll.
+    const maintenance = (error.response?.data as { maintenance?: MaintenanceState } | undefined)?.maintenance;
+    if (error.response?.status === 503 && maintenance) useMaintenanceStore.getState().set(maintenance);
+
     const original = error.config as (InternalAxiosRequestConfig & { _retry?: boolean }) | undefined;
     const isAuthRoute = original?.url?.includes('/auth/login') || original?.url?.includes('/auth/refresh');
 

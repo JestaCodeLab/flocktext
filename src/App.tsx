@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { useThemeStore } from '@/store/themeStore';
+import { MaintenanceNotice } from '@/components/maintenance/MaintenanceNotice';
 import { MarketingLayout } from '@/pages/marketing/MarketingLayout';
 import { HomePage } from '@/pages/marketing/HomePage';
 import { PricingPage } from '@/pages/marketing/PricingPage';
@@ -41,6 +42,7 @@ import { AdminAnnouncementsPage } from '@/pages/admin/AdminAnnouncementsPage';
 import { AdminHowToVideosPage } from '@/pages/admin/AdminHowToVideosPage';
 import { AdminActivityLogsPage } from '@/pages/admin/AdminActivityLogsPage';
 import { AdminTicketsPage } from '@/pages/admin/AdminTicketsPage';
+import { AdminMaintenancePage } from '@/pages/admin/AdminMaintenancePage';
 import { AdminAccountPage } from '@/pages/admin/AdminAccountPage';
 import { OnboardingLayout } from '@/pages/onboarding/OnboardingLayout';
 import { WelcomeStep } from '@/pages/onboarding/WelcomeStep';
@@ -74,6 +76,8 @@ function App() {
   }, [location.pathname, themeResolved]);
 
   return (
+    <>
+    <MaintenanceNotice />
     <Routes>
       <Route element={<MarketingLayout />}>
         <Route path="/" element={<HomePage />} />
@@ -118,6 +122,7 @@ function App() {
           <Route path="announcements" element={<AdminAnnouncementsPage />} />
           <Route path="how-to-videos" element={<AdminHowToVideosPage />} />
           <Route path="activity-logs" element={<AdminActivityLogsPage />} />
+          <Route path="maintenance" element={<AdminMaintenancePage />} />
           <Route path="account" element={<AdminAccountPage />} />
         </Route>
       </Route>
@@ -157,6 +162,7 @@ function App() {
         </Route>
       </Route>
     </Routes>
+    </>
   );
 }
 
