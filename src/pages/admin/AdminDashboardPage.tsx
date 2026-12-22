@@ -77,7 +77,7 @@ export function AdminDashboardPage() {
         <div className="mb-6 grid grid-cols-2 gap-3.5 sm:grid-cols-3 lg:grid-cols-5">
           <StatCard
             icon={Radio}
-            label="BMS credit balance"
+            label={`${bmsCredit.data?.provider === 'arkesel' ? 'Arkesel' : 'BMS'} credit balance`}
             value={bmsCredit.data?.balance != null ? bmsCredit.data.balance.toLocaleString() : '—'}
             tone={bmsCredit.data?.balance == null ? 'warning' : 'default'}
           />

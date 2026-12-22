@@ -33,6 +33,7 @@ export async function deletePackage(id: string) {
 export interface BmsCreditInfo {
   balance: number | null;
   updatedAt: string | null;
+  provider?: 'bms' | 'arkesel';
 }
 
 export async function fetchBmsCredit() {

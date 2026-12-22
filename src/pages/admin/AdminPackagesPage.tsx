@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { SmsProviderCard, SMS_PROVIDER_LABELS } from '@/components/admin/SmsProviderCard';
 import { StatCard } from '@/components/admin/StatCard';
 import { MobileList, MobileListCard, MobileListEmpty, MobileListRow } from '@/components/admin/MobileRecordList';
 import {
@@ -28,6 +29,8 @@ export function AdminPackagesPage() {
   const queryClient = useQueryClient();
   const packages = useQuery({ queryKey: ['admin-packages'], queryFn: fetchAdminPackages });
   const bmsCredit = useQuery({ queryKey: ['admin-bms-credit'], queryFn: fetchBmsCredit });
+
+  const providerName = SMS_PROVIDER_LABELS[bmsCredit.data?.provider ?? 'bms'];
 
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<AdminPackage | null>(null);
@@ -67,7 +70,7 @@ export function AdminPackagesPage() {
   const refresh = useMutation({
     mutationFn: refreshBmsCredit,
     onSuccess: () => {
-      toast.success('Balance refreshed from BMS Africa.');
+      toast.success(`Balance refreshed from ${providerName}.`);
       queryClient.invalidateQueries({ queryKey: ['admin-bms-credit'] });
     },
     onError: (err) => toast.error(apiErrorMessage(err)),
@@ -77,6 +80,10 @@ export function AdminPackagesPage() {
     <div>
       <div className="mb-6 text-[24px] font-extrabold">SMS Credit Packages</div>
 
+      <div className="mb-6 sm:max-w-md">
+        <SmsProviderCard />
+      </div>
+
       <div className="mb-6 flex flex-wrap items-end gap-3 sm:max-w-md">
         <div className="min-w-[220px] flex-1">
           <StatCard
@@ -84,14 +91,14 @@ export function AdminPackagesPage() {
             tone={bmsCredit.data?.balance == null ? 'warning' : 'default'}
             label={
               bmsCredit.data?.updatedAt
-                ? `System's BMS Africa balance · updated ${new Date(bmsCredit.data.updatedAt).toLocaleString()}`
-                : "System's BMS Africa balance · no sends recorded yet"
+                ? `System's ${providerName} balance · updated ${new Date(bmsCredit.data.updatedAt).toLocaleString()}`
+                : `System's ${providerName} balance · no reading yet`
             }
             value={bmsCredit.data?.balance != null ? `${bmsCredit.data.balance} credits` : '—'}
           />
         </div>
         <Button variant="outline" disabled={refresh.isPending} onClick={() => refresh.mutate()}>
-          <RefreshCw className="h-4 w-4" /> {refresh.isPending ? 'Checking…' : 'Refresh from BMS'}
+          <RefreshCw className="h-4 w-4" /> {refresh.isPending ? 'Checking…' : `Refresh from ${providerName}`}
         </Button>
       </div>
       <div className="mb-5 flex flex-wrap items-center justify-between gap-2">
