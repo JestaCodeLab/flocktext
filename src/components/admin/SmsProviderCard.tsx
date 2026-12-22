@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
-import { Send, RefreshCw } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { Send } from 'lucide-react';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
@@ -10,9 +11,6 @@ import { SettingsCard } from '@/components/settings/SettingsCard';
 import {
   fetchSmsProvider,
   updateSmsProvider,
-  fetchArkeselSenderIds,
-  registerAllArkeselSenderIds,
-  syncArkeselSenderIds,
   type SmsProviderName,
 } from '@/api/adminSmsProvider';
 import { apiErrorMessage } from '@/api/client';
@@ -42,30 +40,6 @@ export function SmsProviderCard() {
     },
   });
 
-  const arkeselConfigured = data?.providers.arkesel.configured ?? false;
-  const senders = useQuery({ queryKey: ['admin-arkesel-sender-ids'], queryFn: fetchArkeselSenderIds, enabled: arkeselConfigured });
-
-  const registerAll = useMutation({
-    mutationFn: registerAllArkeselSenderIds,
-    onSuccess: (res) => {
-      queryClient.invalidateQueries({ queryKey: ['admin-arkesel-sender-ids'] });
-      if (res.failed.length) toast.error(`${res.submitted.length} submitted, ${res.failed.length} failed (${res.failed[0].senderId}: ${res.failed[0].error})`);
-      else toast.success(`${res.submitted.length} sender ID${res.submitted.length === 1 ? '' : 's'} submitted to Arkesel (${res.skipped.length} already there).`);
-    },
-    onError: (err) => toast.error(apiErrorMessage(err)),
-  });
-
-  const sync = useMutation({
-    mutationFn: syncArkeselSenderIds,
-    onSuccess: (res) => {
-      queryClient.invalidateQueries({ queryKey: ['admin-arkesel-sender-ids'] });
-      toast.success(`Checked ${res.checked} sender ID${res.checked === 1 ? '' : 's'} with Arkesel.`);
-    },
-    onError: (err) => toast.error(apiErrorMessage(err)),
-  });
-
-  const c = senders.data?.counts ?? {};
-
   return (
     <>
       <SettingsCard
@@ -76,7 +50,12 @@ export function SmsProviderCard() {
       >
         <div className="space-y-1.5 sm:max-w-xs">
           <Label htmlFor="sms-provider">Active provider</Label>
-          <Select value={data?.active} disabled={!data || save.isPending} onValueChange={(v) => v !== data?.active && setPending(v as SmsProviderName)}>
+          <Select
+            // null (not undefined) keeps this controlled from the first render - Base UI
+            // otherwise locks into uncontrolled mode and ignores the value once it loads.
+            value={data?.active ?? null}
+            items={Object.entries(SMS_PROVIDER_LABELS).map(([value, label]) => ({ value, label }))}
+            disabled={!data || save.isPending} onValueChange={(v) => v !== data?.active && setPending(v as SmsProviderName)}>
             <SelectTrigger id="sms-provider" className="w-full">
               <SelectValue placeholder="Loading…" />
             </SelectTrigger>
@@ -94,33 +73,13 @@ export function SmsProviderCard() {
           </Select>
         </div>
 
-        {arkeselConfigured && (
-          <div className="mt-5 space-y-3 border-t pt-4">
-            <div>
-              <div className="text-sm font-bold">Arkesel sender IDs</div>
-              <div className="text-sm text-muted-foreground">
-                Sender IDs are approved per provider. While Arkesel is active, a church's sender ID is used only once Arkesel approves it - until then its messages go out under the platform sender.
-              </div>
-            </div>
-            {senders.data && (
-              <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
-                <span><b>{c.approved ?? 0}</b> approved</span>
-                <span><b>{c.pending ?? 0}</b> pending</span>
-                <span><b>{(c.rejected ?? 0) + (c.block ?? 0)}</b> rejected</span>
-                <span><b>{c.not_submitted ?? 0}</b> not submitted</span>
-                <span className="text-muted-foreground">of {senders.data.total} approved on BMS</span>
-              </div>
-            )}
-            <div className="flex flex-wrap gap-2">
-              <Button size="sm" disabled={registerAll.isPending || !(c.not_submitted ?? 0)} onClick={() => registerAll.mutate()}>
-                {registerAll.isPending ? 'Submitting…' : `Register ${c.not_submitted ?? 0} on Arkesel`}
-              </Button>
-              <Button size="sm" variant="outline" disabled={sync.isPending} onClick={() => sync.mutate()}>
-                <RefreshCw className="h-4 w-4" /> {sync.isPending ? 'Checking…' : 'Refresh statuses'}
-              </Button>
-            </div>
-          </div>
-        )}
+        <div className="mt-4 text-sm text-muted-foreground">
+          Sender IDs are approved per provider. Review and register them on the{' '}
+          <Link to="/admin/sender-ids" className="font-semibold text-primary hover:underline">
+            Sender IDs page
+          </Link>
+          .
+        </div>
       </SettingsCard>
 
       <Dialog open={pending !== null} onOpenChange={(o) => !o && !save.isPending && setPending(null)}>

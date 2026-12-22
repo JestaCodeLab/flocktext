@@ -28,6 +28,7 @@ import { RejectSenderIdDialog } from '@/components/admin/RejectSenderIdDialog';
 import { EditSenderIdDialog, type EditSenderIdTarget } from '@/components/admin/EditSenderIdDialog';
 import { ReassignSenderIdDialog, type ReassignSenderIdTarget } from '@/components/admin/ReassignSenderIdDialog';
 import { DeleteSenderIdPermanentlyDialog } from '@/components/admin/DeleteSenderIdPermanentlyDialog';
+import { ArkeselSenderIdsView } from '@/components/admin/ArkeselSenderIdsView';
 import { MobileList, MobileListCard, MobileListEmpty, MobileListRow } from '@/components/admin/MobileRecordList';
 import {
   fetchAllSenderIds,
@@ -46,6 +47,7 @@ import { senderIdStatusLabel, senderIdStatusVariant, isBmsRejected } from '@/lib
 import { cn } from '@/lib/utils';
 import type { AdminSenderIdRow } from '@/types/admin';
 
+type ProviderTab = 'bms' | 'arkesel';
 type ReviewTabKey = 'pending' | 'approved' | 'rejected' | 'deleted';
 
 const TRIGGER_CLASS = 'data-active:text-primary data-active:font-bold data-active:after:bg-primary';
@@ -55,6 +57,7 @@ export function AdminSenderIdsPage() {
   const navigate = useNavigate();
   const all = useQuery({ queryKey: ['admin-sender-ids-all'], queryFn: fetchAllSenderIds });
 
+  const [provider, setProvider] = useState<ProviderTab>('bms');
   const [activeTab, setActiveTab] = useState<ReviewTabKey>('pending');
   const [rejectTarget, setRejectTarget] = useState<AdminSenderIdRow | null>(null);
   const [editTarget, setEditTarget] = useState<(EditSenderIdTarget & { orgId: string }) | null>(null);
@@ -98,6 +101,27 @@ export function AdminSenderIdsPage() {
     mutationFn: (row: AdminSenderIdRow) => checkBmsStatus(row.orgId, row.senderIdId),
     onSuccess: () => invalidate(),
     onError: (err) => toast.error(apiErrorMessage(err)),
+  });
+
+  // Re-checks every sender ID that's been submitted to BMS and is waiting on it, one at
+  // a time (a failure on one doesn't stop the rest), then reloads the list.
+  const refreshPending = useMutation({
+    mutationFn: async (targets: AdminSenderIdRow[]) => {
+      let failed = 0;
+      for (const row of targets) {
+        try {
+          await checkBmsStatus(row.orgId, row.senderIdId);
+        } catch {
+          failed += 1;
+        }
+      }
+      return { checked: targets.length - failed, failed };
+    },
+    onSuccess: ({ checked, failed }) => {
+      invalidate();
+      if (failed) toast.error(`Checked ${checked}, ${failed} could not be checked with BMS Africa.`);
+      else toast.success(checked ? `Checked ${checked} sender ID${checked === 1 ? '' : 's'} with BMS Africa.` : 'Nothing submitted to BMS is waiting on a status.');
+    },
   });
 
   const approve = useMutation({
@@ -321,8 +345,28 @@ export function AdminSenderIdsPage() {
 
   return (
     <div>
-      <div className="mb-6 text-[24px] font-extrabold">Sender ID Review</div>
+      <div className="mb-4 text-[24px] font-extrabold">Sender ID Review</div>
 
+      <div className="mb-6 inline-flex rounded-lg border border-border bg-card p-1" role="group" aria-label="SMS provider">
+        {(['bms', 'arkesel'] as ProviderTab[]).map((p) => (
+          <button
+            key={p}
+            type="button"
+            aria-pressed={provider === p}
+            onClick={() => setProvider(p)}
+            className={cn(
+              'rounded-md px-4 py-1.5 text-sm font-semibold transition-colors',
+              provider === p ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground'
+            )}
+          >
+            {p === 'bms' ? 'BMS Africa' : 'Arkesel'}
+          </button>
+        ))}
+      </div>
+
+      {provider === 'arkesel' ? (
+        <ArkeselSenderIdsView />
+      ) : (
       <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as ReviewTabKey)}>
         <div className="mb-6 overflow-x-auto border-b">
           <TabsList variant="line" className="group-data-[orientation=horizontal]/tabs:h-auto min-w-0 justify-start gap-6 p-0">
@@ -334,11 +378,26 @@ export function AdminSenderIdsPage() {
           </TabsList>
         </div>
 
-        <TabsContent value="pending">{renderTable(pendingRows, 'Nothing awaiting review.', false)}</TabsContent>
+        <TabsContent value="pending">
+          <div className="mb-4 flex justify-end">
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={refreshPending.isPending}
+              onClick={() => refreshPending.mutate(pendingRows.filter((r) => r.status === 'processing'))}
+              title="Re-check every sender ID submitted to BMS Africa that is waiting on a status"
+            >
+              <RefreshCw className={cn('h-3.5 w-3.5', refreshPending.isPending && 'animate-spin')} />
+              {refreshPending.isPending ? 'Refreshing…' : 'Refresh statuses'}
+            </Button>
+          </div>
+          {renderTable(pendingRows, 'Nothing awaiting review.', false)}
+        </TabsContent>
         <TabsContent value="approved">{renderTable(approvedRows, 'No approved sender IDs yet.', false)}</TabsContent>
         <TabsContent value="rejected">{renderTable(rejectedRows, 'No rejected sender IDs.', true)}</TabsContent>
         <TabsContent value="deleted">{renderTable(deletedRows, 'No deleted sender IDs.', false)}</TabsContent>
       </Tabs>
+      )}
 
       <EditSenderIdDialog
         target={editTarget}

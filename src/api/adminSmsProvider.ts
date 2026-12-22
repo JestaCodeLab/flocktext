@@ -22,7 +22,14 @@ export type ArkeselSenderStatus = 'not_submitted' | 'pending' | 'approved' | 're
 export interface ArkeselSenderOverview {
   total: number;
   counts: Partial<Record<ArkeselSenderStatus, number>>;
-  items: { senderId: string; organizationName: string; arkeselStatus: ArkeselSenderStatus; comment: string }[];
+  items: {
+    senderId: string;
+    organizationName: string;
+    purpose: string;
+    arkeselStatus: ArkeselSenderStatus;
+    comment: string;
+    lastCheckedAt: string | null;
+  }[];
 }
 
 export async function fetchArkeselSenderIds() {
@@ -39,5 +46,15 @@ export async function registerAllArkeselSenderIds() {
 
 export async function syncArkeselSenderIds() {
   const { data } = await adminApi.post<{ checked: number; failed: number }>('/admin/sms-provider/arkesel/sender-ids/sync');
+  return data;
+}
+
+export async function registerArkeselSenderId(senderId: string) {
+  const { data } = await adminApi.post<{ ok: boolean }>('/admin/sms-provider/arkesel/sender-ids/register', { senderId });
+  return data;
+}
+
+export async function checkArkeselSenderId(senderId: string) {
+  const { data } = await adminApi.post<{ ok: boolean }>('/admin/sms-provider/arkesel/sender-ids/check', { senderId });
   return data;
 }
