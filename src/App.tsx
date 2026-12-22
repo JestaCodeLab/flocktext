@@ -43,6 +43,7 @@ import { AdminHowToVideosPage } from '@/pages/admin/AdminHowToVideosPage';
 import { AdminActivityLogsPage } from '@/pages/admin/AdminActivityLogsPage';
 import { AdminTicketsPage } from '@/pages/admin/AdminTicketsPage';
 import { AdminMaintenancePage } from '@/pages/admin/AdminMaintenancePage';
+import { AdminSmsProviderPage } from '@/pages/admin/AdminSmsProviderPage';
 import { AdminAccountPage } from '@/pages/admin/AdminAccountPage';
 import { OnboardingLayout } from '@/pages/onboarding/OnboardingLayout';
 import { WelcomeStep } from '@/pages/onboarding/WelcomeStep';
@@ -117,6 +118,7 @@ function App() {
           <Route path="transactions" element={<AdminTransactionsPage />} />
           <Route path="packages" element={<AdminPackagesPage />} />
           <Route path="sender-ids" element={<AdminSenderIdsPage />} />
+          <Route path="sms-provider" element={<AdminSmsProviderPage />} />
           <Route path="tickets" element={<AdminTicketsPage />} />
           <Route path="addons" element={<AdminAddonsPage />} />
           <Route path="announcements" element={<AdminAnnouncementsPage />} />

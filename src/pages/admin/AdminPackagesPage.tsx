@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { SmsProviderCard, SMS_PROVIDER_LABELS } from '@/components/admin/SmsProviderCard';
+import { SMS_PROVIDER_LABELS } from '@/components/admin/SmsProviderCard';
 import { StatCard } from '@/components/admin/StatCard';
 import { MobileList, MobileListCard, MobileListEmpty, MobileListRow } from '@/components/admin/MobileRecordList';
 import {
@@ -79,10 +79,6 @@ export function AdminPackagesPage() {
   return (
     <div>
       <div className="mb-6 text-[24px] font-extrabold">SMS Credit Packages</div>
-
-      <div className="mb-6 sm:max-w-md">
-        <SmsProviderCard />
-      </div>
 
       <div className="mb-6 flex flex-wrap items-end gap-3 sm:max-w-md">
         <div className="min-w-[220px] flex-1">

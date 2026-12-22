@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { LayoutDashboard, Building2, CreditCard, BadgeCheck, ChevronDown, ShieldCheck, Puzzle, Megaphone, Settings, Send, Receipt, LifeBuoy, Menu, History, PlayCircle, Wrench } from 'lucide-react';
+import { LayoutDashboard, Building2, CreditCard, BadgeCheck, ChevronDown, ShieldCheck, Puzzle, Megaphone, Settings, Send, Receipt, LifeBuoy, Menu, History, PlayCircle, Wrench, MessageSquareText } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useAdminAuthStore } from '@/store/adminAuthStore';
 import { adminLogout } from '@/api/adminAuth';
@@ -21,6 +21,7 @@ const navItems = [
   { to: '/admin/transactions', label: 'Transactions', icon: Receipt },
   { to: '/admin/packages', label: 'Packages', icon: CreditCard },
   { to: '/admin/sender-ids', label: 'Sender IDs', icon: BadgeCheck },
+  { to: '/admin/sms-provider', label: 'SMS provider', icon: MessageSquareText },
   { to: '/admin/addons', label: 'Addons', icon: Puzzle },
   { to: '/admin/announcements', label: 'Announcements', icon: Megaphone },
   { to: '/admin/how-to-videos', label: 'How-to videos', icon: PlayCircle },
