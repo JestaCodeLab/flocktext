@@ -45,7 +45,7 @@ export async function registerAllArkeselSenderIds() {
 }
 
 export async function syncArkeselSenderIds() {
-  const { data } = await adminApi.post<{ checked: number; failed: number }>('/admin/sms-provider/arkesel/sender-ids/sync');
+  const { data } = await adminApi.post<{ checked: number; failed: number; remaining: number }>('/admin/sms-provider/arkesel/sender-ids/sync');
   return data;
 }
 

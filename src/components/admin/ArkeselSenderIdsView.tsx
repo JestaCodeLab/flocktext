@@ -43,6 +43,12 @@ const STATUS_VARIANT: Record<ArkeselSenderStatus, 'default' | 'secondary' | 'des
   unknown: 'secondary',
 };
 
+// e.g. "22 Dec 2026, 5:04 PM"
+function formatDateTime(iso: string | null) {
+  if (!iso) return '—';
+  return new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true });
+}
+
 export function ArkeselSenderIdsView() {
   const queryClient = useQueryClient();
   const [tab, setTab] = useState<TabKey>('pending');
@@ -68,6 +74,7 @@ export function ArkeselSenderIdsView() {
     onSuccess: (res) => {
       invalidate();
       if (res.failed) toast.error(`Checked ${res.checked}, ${res.failed} could not be checked.`);
+      else if (res.remaining) toast.success(`Checked ${res.checked}. ${res.remaining} more - click refresh again.`);
       else toast.success(res.checked ? `Checked ${res.checked} sender ID${res.checked === 1 ? '' : 's'} with Arkesel.` : 'Nothing pending to check.');
     },
     onError: (err) => toast.error(apiErrorMessage(err)),
@@ -132,7 +139,7 @@ export function ArkeselSenderIdsView() {
               <MobileListRow label="Church" value={i.organizationName || '—'} />
               <MobileListRow label="Status" value={<Badge variant={STATUS_VARIANT[i.arkeselStatus]}>{STATUS_LABEL[i.arkeselStatus]}</Badge>} />
               <MobileListRow label="Arkesel note" value={i.comment || '—'} />
-              <MobileListRow label="Last checked" value={i.lastCheckedAt ? new Date(i.lastCheckedAt).toLocaleString() : '—'} />
+              <MobileListRow label="Last checked" value={formatDateTime(i.lastCheckedAt)} />
             </MobileListCard>
           ))}
         </MobileList>
@@ -159,7 +166,7 @@ export function ArkeselSenderIdsView() {
                     <Badge variant={STATUS_VARIANT[i.arkeselStatus]}>{STATUS_LABEL[i.arkeselStatus]}</Badge>
                   </TableCell>
                   <TableCell className="max-w-[260px] truncate text-muted-foreground">{i.comment || '—'}</TableCell>
-                  <TableCell className="text-muted-foreground">{i.lastCheckedAt ? new Date(i.lastCheckedAt).toLocaleString() : '—'}</TableCell>
+                  <TableCell className="text-muted-foreground">{formatDateTime(i.lastCheckedAt)}</TableCell>
                   <TableCell>{rowAction(i)}</TableCell>
                 </TableRow>
               ))}
