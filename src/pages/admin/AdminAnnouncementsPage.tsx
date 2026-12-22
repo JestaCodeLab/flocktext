@@ -19,6 +19,7 @@ import type { LucideIcon } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
@@ -30,6 +31,7 @@ import { MiniStatCard } from '@/components/messages/MessageDetailBody';
 import { FeatureAnnouncementModal } from '@/components/announcements/FeatureAnnouncementModal';
 import {
   fetchAdminAnnouncements,
+  fetchSmsAudience,
   createAnnouncement,
   type CreateFeatureAnnouncementPayload,
   type CreateSmsAnnouncementPayload,
@@ -92,11 +94,18 @@ function SectionCard({
   );
 }
 
+function smsSummary(a: { smsStatus: string; smsTargeted: number; smsSent: number; smsFailed: number }) {
+  if (a.smsStatus === 'queued') return 'Queued';
+  if (a.smsStatus === 'sending') return `Sending… (${a.smsTargeted} recipients)`;
+  if (a.smsStatus === 'failed') return 'Failed';
+  return `${a.smsSent} / ${a.smsFailed}`;
+}
+
 function HistoryTable({
   rows,
   emptyLabel,
 }: {
-  rows: { id: string; title: string; status: AnnouncementStatus; createdBy: { id: string; name: string } | null; notificationsCreated: number; pushSent: number; pushFailed: number; createdAt: string }[];
+  rows: { id: string; title: string; status: AnnouncementStatus; createdBy: { id: string; name: string } | null; notificationsCreated: number; pushSent: number; pushFailed: number; smsStatus: string; smsTargeted: number; smsSent: number; smsFailed: number; createdAt: string }[];
   emptyLabel: string;
 }) {
   return (
@@ -113,6 +122,7 @@ function HistoryTable({
             <MobileListRow label="Sent by" value={a.createdBy?.name ?? '—'} />
             <MobileListRow label="Orgs notified" value={a.notificationsCreated} />
             <MobileListRow label="Push sent / failed" value={`${a.pushSent} / ${a.pushFailed}`} />
+            {a.smsStatus !== 'none' && <MobileListRow label="Texts sent / failed" value={smsSummary(a)} />}
             <MobileListRow label="Date" value={new Date(a.createdAt).toLocaleDateString()} />
           </MobileListCard>
         ))}
@@ -128,6 +138,7 @@ function HistoryTable({
               <TableHead>Status</TableHead>
               <TableHead>Orgs notified</TableHead>
               <TableHead>Push sent / failed</TableHead>
+              <TableHead>Texts sent / failed</TableHead>
               <TableHead>Date</TableHead>
             </TableRow>
           </TableHeader>
@@ -143,12 +154,13 @@ function HistoryTable({
                 <TableCell className="text-muted-foreground">
                   {a.pushSent} / {a.pushFailed}
                 </TableCell>
+                <TableCell className="text-muted-foreground">{a.smsStatus === 'none' ? '—' : smsSummary(a)}</TableCell>
                 <TableCell className="text-muted-foreground">{new Date(a.createdAt).toLocaleString()}</TableCell>
               </TableRow>
             ))}
             {rows.length === 0 && (
               <TableRow>
-                <TableCell colSpan={6} className="py-10 text-center text-muted-foreground">
+                <TableCell colSpan={7} className="py-10 text-center text-muted-foreground">
                   {emptyLabel}
                 </TableCell>
               </TableRow>
@@ -211,14 +223,27 @@ function SmsAnnouncementsTab() {
     queryFn: () => fetchAdminOrganizations({ status: 'active' }),
   });
 
+  const templates = useQuery({ queryKey: ['admin-templates'], queryFn: fetchAdminTemplates });
   const [form, setForm] = useState(emptySmsForm);
+  const [sendSms, setSendSms] = useState(false);
+  const [templateId, setTemplateId] = useState<string | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
+  // Fetched only once the admin opts in - it walks every active organization's admins.
+  const audience = useQuery({ queryKey: ['admin-sms-audience'], queryFn: fetchSmsAudience, enabled: sendSms, staleTime: 0 });
+
+  function applyTemplate(id: string | null) {
+    setTemplateId(id);
+    const tpl = templates.data?.find((x) => x.id === id);
+    if (tpl) setForm((f) => ({ ...f, message: tpl.body.slice(0, 1000), title: f.title || tpl.name }));
+  }
 
   const send = useMutation({
-    mutationFn: () => createAnnouncement({ type: 'sms', ...form }),
+    mutationFn: () => createAnnouncement({ type: 'sms', ...form, sendSms }),
     onSuccess: () => {
-      toast.success('Announcement sent.');
+      toast.success(sendSms ? 'Announcement sent - texts are going out now.' : 'Announcement sent.');
       setForm(emptySmsForm);
+      setSendSms(false);
+      setTemplateId(null);
       setConfirmOpen(false);
       queryClient.invalidateQueries({ queryKey: ['admin-announcements'] });
     },
@@ -258,6 +283,27 @@ function SmsAnnouncementsTab() {
               placeholder="e.g. New feature: scheduled birthday messages"
             />
           </div>
+          {(templates.data?.length ?? 0) > 0 && (
+            <div className="space-y-1.5">
+              <Label htmlFor="announcement-template">Start from a template (optional)</Label>
+              <Select
+                value={templateId}
+                onValueChange={applyTemplate}
+                items={(templates.data ?? []).map((x) => ({ value: x.id, label: x.name }))}
+              >
+                <SelectTrigger id="announcement-template" className="w-full">
+                  <SelectValue placeholder="Choose a template…" />
+                </SelectTrigger>
+                <SelectContent>
+                  {(templates.data ?? []).map((x) => (
+                    <SelectItem key={x.id} value={x.id} className="cursor-pointer">
+                      {x.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          )}
           <div className="space-y-1.5">
             <Label htmlFor="announcement-message">Message</Label>
             <Textarea
@@ -268,6 +314,16 @@ function SmsAnnouncementsTab() {
               placeholder="What changed, and why it matters to them."
             />
           </div>
+          <label className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-border p-3">
+            <Checkbox checked={sendSms} onCheckedChange={(v) => setSendSms(v === true)} className="mt-0.5" />
+            <span className="text-sm">
+              <span className="font-semibold">Also send as a text message</span>
+              <span className="block text-muted-foreground">
+                Texts the message above (not the title) to the admins of every active organization, from the platform sender.
+                {sendSms && audience.data ? ` Reaches ${audience.data.recipients} people in ${audience.data.organizations} organizations.` : ''}
+              </span>
+            </span>
+          </label>
           <div className="flex justify-end">
             <Button disabled={!canSend} onClick={() => setConfirmOpen(true)}>
               Review &amp; send
@@ -291,13 +347,23 @@ function SmsAnnouncementsTab() {
             <p className="text-sm text-muted-foreground">
               This goes out immediately to every user in every active organization, and can't be recalled once sent.
             </p>
+            {sendSms && (
+              <p className="rounded-lg border border-border bg-secondary/50 p-3 text-sm">
+                <span className="font-semibold">
+                  Text messages: {audience.data ? `${audience.data.recipients} people` : 'counting recipients…'}
+                </span>
+                <span className="block text-muted-foreground">
+                  The message is texted to each active organization's admins and paid from the platform's SMS balance. Texts cannot be recalled.
+                </span>
+              </p>
+            )}
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setConfirmOpen(false)}>
               Cancel
             </Button>
-            <Button disabled={send.isPending} onClick={() => send.mutate()}>
-              {send.isPending ? 'Sending…' : `Send to ${activeOrgs.data?.total ?? 0} organizations`}
+            <Button disabled={send.isPending || (sendSms && !audience.data)} onClick={() => send.mutate()}>
+              {send.isPending ? 'Sending…' : sendSms ? `Send + text ${audience.data?.recipients ?? '…'} people` : `Send to ${activeOrgs.data?.total ?? 0} organizations`}
             </Button>
           </DialogFooter>
         </DialogContent>

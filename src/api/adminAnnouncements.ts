@@ -5,6 +5,8 @@ export interface CreateSmsAnnouncementPayload {
   type: 'sms';
   title: string;
   message: string;
+  // Also text the message to every active organization's admins.
+  sendSms?: boolean;
 }
 
 export interface CreateFeatureAnnouncementPayload {
@@ -31,5 +33,10 @@ export async function fetchAdminAnnouncements(type?: AnnouncementType, page = 1,
 
 export async function createAnnouncement(payload: CreateAnnouncementPayload) {
   const { data } = await adminApi.post<AdminAnnouncement>('/admin/announcements', payload);
+  return data;
+}
+
+export async function fetchSmsAudience() {
+  const { data } = await adminApi.get<{ organizations: number; recipients: number }>('/admin/announcements/sms-audience');
   return data;
 }

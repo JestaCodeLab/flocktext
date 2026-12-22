@@ -170,6 +170,11 @@ export interface AdminAnnouncement {
   pushTokensTargeted: number;
   pushSent: number;
   pushFailed: number;
+  smsStatus: 'none' | 'queued' | 'sending' | 'sent' | 'failed';
+  smsTargeted: number;
+  smsSent: number;
+  smsFailed: number;
+  smsError: string;
   error: string;
   createdAt: string;
   processedAt: string | null;
