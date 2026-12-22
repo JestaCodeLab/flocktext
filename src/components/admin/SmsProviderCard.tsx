@@ -1,13 +1,20 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
-import { Send } from 'lucide-react';
+import { Send, RefreshCw } from 'lucide-react';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { SettingsCard } from '@/components/settings/SettingsCard';
-import { fetchSmsProvider, updateSmsProvider, type SmsProviderName } from '@/api/adminSmsProvider';
+import {
+  fetchSmsProvider,
+  updateSmsProvider,
+  fetchArkeselSenderIds,
+  registerAllArkeselSenderIds,
+  syncArkeselSenderIds,
+  type SmsProviderName,
+} from '@/api/adminSmsProvider';
 import { apiErrorMessage } from '@/api/client';
 
 export const SMS_PROVIDER_LABELS: Record<SmsProviderName, string> = {
@@ -34,6 +41,30 @@ export function SmsProviderCard() {
       setPending(null);
     },
   });
+
+  const arkeselConfigured = data?.providers.arkesel.configured ?? false;
+  const senders = useQuery({ queryKey: ['admin-arkesel-sender-ids'], queryFn: fetchArkeselSenderIds, enabled: arkeselConfigured });
+
+  const registerAll = useMutation({
+    mutationFn: registerAllArkeselSenderIds,
+    onSuccess: (res) => {
+      queryClient.invalidateQueries({ queryKey: ['admin-arkesel-sender-ids'] });
+      if (res.failed.length) toast.error(`${res.submitted.length} submitted, ${res.failed.length} failed (${res.failed[0].senderId}: ${res.failed[0].error})`);
+      else toast.success(`${res.submitted.length} sender ID${res.submitted.length === 1 ? '' : 's'} submitted to Arkesel (${res.skipped.length} already there).`);
+    },
+    onError: (err) => toast.error(apiErrorMessage(err)),
+  });
+
+  const sync = useMutation({
+    mutationFn: syncArkeselSenderIds,
+    onSuccess: (res) => {
+      queryClient.invalidateQueries({ queryKey: ['admin-arkesel-sender-ids'] });
+      toast.success(`Checked ${res.checked} sender ID${res.checked === 1 ? '' : 's'} with Arkesel.`);
+    },
+    onError: (err) => toast.error(apiErrorMessage(err)),
+  });
+
+  const c = senders.data?.counts ?? {};
 
   return (
     <>
@@ -62,6 +93,34 @@ export function SmsProviderCard() {
             </SelectContent>
           </Select>
         </div>
+
+        {arkeselConfigured && (
+          <div className="mt-5 space-y-3 border-t pt-4">
+            <div>
+              <div className="text-sm font-bold">Arkesel sender IDs</div>
+              <div className="text-sm text-muted-foreground">
+                Sender IDs are approved per provider. While Arkesel is active, a church's sender ID is used only once Arkesel approves it - until then its messages go out under the platform sender.
+              </div>
+            </div>
+            {senders.data && (
+              <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
+                <span><b>{c.approved ?? 0}</b> approved</span>
+                <span><b>{c.pending ?? 0}</b> pending</span>
+                <span><b>{(c.rejected ?? 0) + (c.block ?? 0)}</b> rejected</span>
+                <span><b>{c.not_submitted ?? 0}</b> not submitted</span>
+                <span className="text-muted-foreground">of {senders.data.total} approved on BMS</span>
+              </div>
+            )}
+            <div className="flex flex-wrap gap-2">
+              <Button size="sm" disabled={registerAll.isPending || !(c.not_submitted ?? 0)} onClick={() => registerAll.mutate()}>
+                {registerAll.isPending ? 'Submitting…' : `Register ${c.not_submitted ?? 0} on Arkesel`}
+              </Button>
+              <Button size="sm" variant="outline" disabled={sync.isPending} onClick={() => sync.mutate()}>
+                <RefreshCw className="h-4 w-4" /> {sync.isPending ? 'Checking…' : 'Refresh statuses'}
+              </Button>
+            </div>
+          </div>
+        )}
       </SettingsCard>
 
       <Dialog open={pending !== null} onOpenChange={(o) => !o && !save.isPending && setPending(null)}>
