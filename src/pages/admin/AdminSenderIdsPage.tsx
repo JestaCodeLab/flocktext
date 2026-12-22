@@ -29,6 +29,7 @@ import { EditSenderIdDialog, type EditSenderIdTarget } from '@/components/admin/
 import { ReassignSenderIdDialog, type ReassignSenderIdTarget } from '@/components/admin/ReassignSenderIdDialog';
 import { DeleteSenderIdPermanentlyDialog } from '@/components/admin/DeleteSenderIdPermanentlyDialog';
 import { ArkeselSenderIdsView } from '@/components/admin/ArkeselSenderIdsView';
+import { PaginationControls } from '@/components/ui/pagination-controls';
 import { MobileList, MobileListCard, MobileListEmpty, MobileListRow } from '@/components/admin/MobileRecordList';
 import {
   fetchAllSenderIds,
@@ -50,6 +51,8 @@ import type { AdminSenderIdRow } from '@/types/admin';
 type ProviderTab = 'bms' | 'arkesel';
 type ReviewTabKey = 'pending' | 'approved' | 'rejected' | 'deleted';
 
+const PAGE_SIZE = 15;
+
 const TRIGGER_CLASS = 'data-active:text-primary data-active:font-bold data-active:after:bg-primary';
 
 export function AdminSenderIdsPage() {
@@ -59,6 +62,7 @@ export function AdminSenderIdsPage() {
 
   const [provider, setProvider] = useState<ProviderTab>('bms');
   const [activeTab, setActiveTab] = useState<ReviewTabKey>('pending');
+  const [pages, setPages] = useState<Partial<Record<ReviewTabKey, number>>>({});
   const [rejectTarget, setRejectTarget] = useState<AdminSenderIdRow | null>(null);
   const [editTarget, setEditTarget] = useState<(EditSenderIdTarget & { orgId: string }) | null>(null);
   const [reassignTarget, setReassignTarget] = useState<ReassignSenderIdTarget | null>(null);
@@ -279,7 +283,11 @@ export function AdminSenderIdsPage() {
     { key: 'deleted', label: 'Deleted', icon: Trash2, rows: deletedRows },
   ];
 
-  function renderTable(tabRows: AdminSenderIdRow[], emptyLabel: string, showReason: boolean) {
+  function renderTable(tabKey: ReviewTabKey, allRows: AdminSenderIdRow[], emptyLabel: string, showReason: boolean) {
+    // Clamped so acting on the last row of a page (it leaves the tab) can't strand the
+    // view on a page that no longer exists.
+    const page = Math.min(pages[tabKey] ?? 1, Math.max(1, Math.ceil(allRows.length / PAGE_SIZE)));
+    const tabRows = allRows.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
     return (
       <div>
         <MobileList className="mb-7">
@@ -339,6 +347,7 @@ export function AdminSenderIdsPage() {
             </TableBody>
           </Table>
         </div>
+        <PaginationControls page={page} total={allRows.length} pageSize={PAGE_SIZE} onPageChange={(n) => setPages((p) => ({ ...p, [tabKey]: n }))} />
       </div>
     );
   }
@@ -391,11 +400,11 @@ export function AdminSenderIdsPage() {
               {refreshPending.isPending ? 'Refreshing…' : 'Refresh statuses'}
             </Button>
           </div>
-          {renderTable(pendingRows, 'Nothing awaiting review.', false)}
+          {renderTable('pending', pendingRows, 'Nothing awaiting review.', false)}
         </TabsContent>
-        <TabsContent value="approved">{renderTable(approvedRows, 'No approved sender IDs yet.', false)}</TabsContent>
-        <TabsContent value="rejected">{renderTable(rejectedRows, 'No rejected sender IDs.', true)}</TabsContent>
-        <TabsContent value="deleted">{renderTable(deletedRows, 'No deleted sender IDs.', false)}</TabsContent>
+        <TabsContent value="approved">{renderTable('approved', approvedRows, 'No approved sender IDs yet.', false)}</TabsContent>
+        <TabsContent value="rejected">{renderTable('rejected', rejectedRows, 'No rejected sender IDs.', true)}</TabsContent>
+        <TabsContent value="deleted">{renderTable('deleted', deletedRows, 'No deleted sender IDs.', false)}</TabsContent>
       </Tabs>
       )}
 

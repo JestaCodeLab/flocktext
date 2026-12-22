@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
+import { PaginationControls } from '@/components/ui/pagination-controls';
 import { MobileList, MobileListCard, MobileListEmpty, MobileListRow } from '@/components/admin/MobileRecordList';
 import {
   fetchSmsProvider,
@@ -23,6 +24,8 @@ import { cn } from '@/lib/utils';
 
 type Item = ArkeselSenderOverview['items'][number];
 type TabKey = 'pending' | 'approved' | 'rejected' | 'not_submitted';
+
+const PAGE_SIZE = 15;
 
 const TRIGGER_CLASS = 'data-active:text-primary data-active:font-bold data-active:after:bg-primary';
 
@@ -52,6 +55,7 @@ function formatDateTime(iso: string | null) {
 export function ArkeselSenderIdsView() {
   const queryClient = useQueryClient();
   const [tab, setTab] = useState<TabKey>('pending');
+  const [pages, setPages] = useState<Partial<Record<TabKey, number>>>({});
 
   const provider = useQuery({ queryKey: ['admin-sms-provider'], queryFn: fetchSmsProvider });
   const overview = useQuery({ queryKey: ['admin-arkesel-sender-ids'], queryFn: fetchArkeselSenderIds });
@@ -126,7 +130,9 @@ export function ArkeselSenderIdsView() {
     return null;
   }
 
-  function renderTable(rows: Item[], emptyLabel: string) {
+  function renderTable(tabKey: TabKey, allRows: Item[], emptyLabel: string) {
+    const page = Math.min(pages[tabKey] ?? 1, Math.max(1, Math.ceil(allRows.length / PAGE_SIZE)));
+    const rows = allRows.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
     return (
       <div>
         <MobileList className="mb-7">
@@ -180,6 +186,7 @@ export function ArkeselSenderIdsView() {
             </TableBody>
           </Table>
         </div>
+        <PaginationControls page={page} total={allRows.length} pageSize={PAGE_SIZE} onPageChange={(n) => setPages((p) => ({ ...p, [tabKey]: n }))} />
       </div>
     );
   }
@@ -210,17 +217,17 @@ export function ArkeselSenderIdsView() {
               {refreshPending.isPending ? 'Refreshing…' : 'Refresh statuses'}
             </Button>
           </div>
-          {renderTable(pending, 'Nothing pending on Arkesel.')}
+          {renderTable('pending', pending, 'Nothing pending on Arkesel.')}
         </TabsContent>
-        <TabsContent value="approved">{renderTable(approved, 'No sender IDs approved on Arkesel yet.')}</TabsContent>
-        <TabsContent value="rejected">{renderTable(rejected, 'No sender IDs rejected by Arkesel.')}</TabsContent>
+        <TabsContent value="approved">{renderTable('approved', approved, 'No sender IDs approved on Arkesel yet.')}</TabsContent>
+        <TabsContent value="rejected">{renderTable('rejected', rejected, 'No sender IDs rejected by Arkesel.')}</TabsContent>
         <TabsContent value="not_submitted">
           <div className="mb-4 flex justify-end">
             <Button size="sm" disabled={!configured || registerAll.isPending || notSubmitted.length === 0} onClick={() => registerAll.mutate()}>
               <Send className="h-3.5 w-3.5" /> {registerAll.isPending ? 'Submitting…' : `Register all ${notSubmitted.length} on Arkesel`}
             </Button>
           </div>
-          {renderTable(notSubmitted, 'Every approved sender ID has been submitted to Arkesel.')}
+          {renderTable('not_submitted', notSubmitted, 'Every approved sender ID has been submitted to Arkesel.')}
         </TabsContent>
       </Tabs>
     </div>
