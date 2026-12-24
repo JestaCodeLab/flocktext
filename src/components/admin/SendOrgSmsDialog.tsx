@@ -10,7 +10,8 @@ import { sendOrgSms } from '@/api/adminOrganizations';
 import { fetchAdminTemplates } from '@/api/adminTemplates';
 import { apiErrorMessage } from '@/api/client';
 import type { AdminOrgUser } from '@/types/admin';
-import { countSegments } from '@/lib/smsSegments';
+import { analyzeSms, countSegments, plainifyText } from '@/lib/smsSegments';
+import { SmsLengthDialog, smsLengthIssue } from '@/components/messages/SmsLengthDialog';
 
 
 export function SendOrgSmsDialog({
@@ -29,6 +30,7 @@ export function SendOrgSmsDialog({
   const queryClient = useQueryClient();
   const [body, setBody] = useState('');
   const [templateId, setTemplateId] = useState('');
+  const [lengthOpen, setLengthOpen] = useState(false);
 
   const templates = useQuery({ queryKey: ['admin-templates'], queryFn: fetchAdminTemplates, enabled: open });
 
@@ -38,7 +40,7 @@ export function SendOrgSmsDialog({
   }
 
   const send = useMutation({
-    mutationFn: () => sendOrgSms(orgId, { body: body.trim() }),
+    mutationFn: (text?: string) => sendOrgSms(orgId, { body: (text ?? body).trim() }),
     onSuccess: (data) => {
       toast.success(`Sent — ${data.stats.total} admin${data.stats.total === 1 ? '' : 's'} messaged.`);
       queryClient.invalidateQueries({ queryKey: ['admin-messages'] });
@@ -47,6 +49,11 @@ export function SendOrgSmsDialog({
     },
     onError: (err) => toast.error(apiErrorMessage(err)),
   });
+
+  function handleSend() {
+    if (smsLengthIssue(body).hasIssue) setLengthOpen(true);
+    else send.mutate(undefined);
+  }
 
   return (
     <Dialog
@@ -99,7 +106,7 @@ export function SendOrgSmsDialog({
               autoFocus
             />
             <div className="text-xs text-muted-foreground">
-              {body.length} characters — {countSegments(body)} SMS segment(s)
+              {analyzeSms(plainifyText(body)).length} characters — {countSegments(plainifyText(body))} SMS segment(s)
             </div>
           </div>
         </div>
@@ -107,11 +114,29 @@ export function SendOrgSmsDialog({
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
-          <Button disabled={!body.trim() || admins.length === 0 || send.isPending} onClick={() => send.mutate()}>
+          <Button disabled={!body.trim() || admins.length === 0 || send.isPending} onClick={handleSend}>
             {send.isPending ? 'Sending…' : 'Send SMS'}
           </Button>
         </DialogFooter>
       </DialogContent>
+
+      <SmsLengthDialog
+        open={lengthOpen}
+        onOpenChange={setLengthOpen}
+        text={body}
+        recipients={admins.length}
+        fixLabel="Fix characters & send"
+        onProceed={() => {
+          setLengthOpen(false);
+          send.mutate(undefined);
+        }}
+        onFix={(fixed) => {
+          setBody(fixed);
+          setLengthOpen(false);
+          // Only send if the plain text is now acceptable; otherwise leave it for the admin to shorten.
+          if (!smsLengthIssue(fixed).overLimit) send.mutate(fixed);
+        }}
+      />
     </Dialog>
   );
 }

@@ -46,6 +46,7 @@ import {
 import { apiErrorMessage } from '@/api/client';
 import { cn } from '@/lib/utils';
 import { countSegments } from '@/lib/smsSegments';
+import { SmsLengthDialog, smsLengthIssue } from '@/components/messages/SmsLengthDialog';
 import type { AdminTemplate, AnnouncementLinkItem, AnnouncementMediaItem, AnnouncementStatus, AnnouncementType } from '@/types/admin';
 
 type PageTabKey = AnnouncementType | 'templates';
@@ -229,6 +230,7 @@ function SmsAnnouncementsTab() {
   const [sendSms, setSendSms] = useState(false);
   const [templateId, setTemplateId] = useState<string | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const [lengthOpen, setLengthOpen] = useState(false);
   // Fetched only once the admin opts in - it walks every active organization's admins.
   const audience = useQuery({ queryKey: ['admin-sms-audience'], queryFn: fetchSmsAudience, enabled: sendSms, staleTime: 0 });
 
@@ -326,7 +328,10 @@ function SmsAnnouncementsTab() {
             </span>
           </label>
           <div className="flex justify-end">
-            <Button disabled={!canSend} onClick={() => setConfirmOpen(true)}>
+            <Button
+              disabled={!canSend}
+              onClick={() => (sendSms && smsLengthIssue(form.message).hasIssue ? setLengthOpen(true) : setConfirmOpen(true))}
+            >
               Review &amp; send
             </Button>
           </div>
@@ -334,6 +339,23 @@ function SmsAnnouncementsTab() {
       </SectionCard>
 
       <HistoryTable rows={rows} emptyLabel="No SMS announcements sent yet." />
+
+      <SmsLengthDialog
+        open={lengthOpen}
+        onOpenChange={setLengthOpen}
+        text={form.message}
+        recipients={audience.data?.recipients}
+        proceedLabel="Continue as is"
+        onProceed={() => {
+          setLengthOpen(false);
+          setConfirmOpen(true);
+        }}
+        onFix={(fixed) => {
+          setForm((f) => ({ ...f, message: fixed }));
+          setLengthOpen(false);
+          if (!smsLengthIssue(fixed).overLimit) setConfirmOpen(true);
+        }}
+      />
 
       <Dialog open={confirmOpen} onOpenChange={setConfirmOpen}>
         <DialogContent>
