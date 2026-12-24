@@ -205,9 +205,11 @@ export function ComposePage() {
     return groups.data?.find((g) => g.id === selectedGroupId)?.count ?? 0;
   }, [recipientMode, selectedContacts, manualRecipients, groups.data, selectedGroupId, contactsCount.data]);
 
-  const segments = countSegments(body);
-  const smsInfo = analyzeSms(body);
-  const overUnicodeLimit = isOverUnicodeLimit(body);
+  // The server swaps curly quotes/dashes for plain ones before sending, so measure the text as it will actually go out.
+  const sendBody = plainifyText(body);
+  const segments = countSegments(sendBody);
+  const smsInfo = analyzeSms(sendBody);
+  const overUnicodeLimit = isOverUnicodeLimit(sendBody);
   // Same text with look-alike characters made plain: if that is cheaper, special characters are costing the user credits.
   const plainSegments = countSegments(plainifyText(body));
   const extraSegments = smsInfo.encoding === 'unicode' ? Math.max(0, segments - plainSegments) : 0;
