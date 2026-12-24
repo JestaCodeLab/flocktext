@@ -79,6 +79,19 @@ export async function bulkDeleteContacts(ids: string[]) {
   return data;
 }
 
+// Deletes EVERY contact matching the contacts list's current search/date filter, across
+// all pages. `expectedCount` is the total the user saw and confirmed - the server refuses
+// (409) if the real count has since changed, so nothing unseen is ever deleted.
+export async function bulkDeleteMatchingContacts(params: { expectedCount: number; search?: string; range?: DateRangeParams }) {
+  const { expectedCount, search, range } = params;
+  const { data } = await api.post<{ deleted: number }>('/contacts/bulk-delete', {
+    all: true,
+    expectedCount,
+    filter: { ...(search ? { search } : undefined), ...range },
+  });
+  return data;
+}
+
 export interface ImportResult {
   imported: number;
   skipped: number;

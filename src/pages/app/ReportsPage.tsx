@@ -31,10 +31,12 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { DateRangeFilter } from '@/components/filters/DateRangeFilter';
-import { MessageDetailBody, downloadCsv, sourceBadge } from '@/components/messages/MessageDetailBody';
+import { MessageDetailBody, sourceBadge } from '@/components/messages/MessageDetailBody';
 import { StatusInfoButton } from '@/components/messages/StatusInfoButton';
 import {
-  fetchMessageRecipients,
+  fetchMessageDetail,
+  fetchMessageRecipientsPage,
+  downloadMessageRecipientsCsv,
   fetchMessages,
   resendFailedMessage,
   fetchScheduledMessages,
@@ -48,7 +50,7 @@ import { apiErrorMessage } from '@/api/client';
 import { useAuthStore } from '@/store/authStore';
 import { cn } from '@/lib/utils';
 import type { DateRangeParams } from '@/lib/dateRange';
-import { STATUS_META, deliveredCount } from '@/lib/messageStatus';
+import { STATUS_META, deliveredCount, sendOutcomeText } from '@/lib/messageStatus';
 
 // Delivered/Failed/Rejected here refer to the whole send, not one recipient - "Failed"
 // means at least one recipient failed and "Rejected" means at least one was rejected
@@ -65,7 +67,12 @@ import { STATUS_META, deliveredCount } from '@/lib/messageStatus';
 // Any confirmed success wins first - see messageController.listMessages's matching
 // comment for the full reasoning (a mostly-working send with some failures mixed in
 // still reads as "delivered", not "failed").
-function messageStatusBadge(stats: MessageStats) {
+function messageStatusBadge(stats: MessageStats, status?: 'sent' | 'sending') {
+  // A large send still going out in the background - the delivery numbers aren't final yet.
+  if (status === 'sending') {
+    const pct = stats.total > 0 ? Math.floor(((stats.total - (stats.queued ?? 0)) / stats.total) * 100) : 0;
+    return { variant: 'outline' as const, label: `Sending… ${pct}%`, className: 'border-primary/30 bg-primary/10 text-primary' };
+  }
   if (stats.delivered > 0) return { variant: 'success' as const, label: 'Delivered', className: '' };
   if (stats.pending > 0 || stats.submitted > 0) {
     return { variant: STATUS_META.submitted.badgeVariant, label: STATUS_META.submitted.label, className: STATUS_META.submitted.tintClassName ?? '' };
@@ -376,7 +383,7 @@ function SaveAsTemplateDialog({ messageId, onOpenChange }: { messageId: string |
   // opened this message's detail page, this is served from cache instead of refetching.
   const detail = useQuery({
     queryKey: ['message-recipients', messageId],
-    queryFn: () => fetchMessageRecipients(messageId!),
+    queryFn: () => fetchMessageDetail(messageId!),
     enabled: !!messageId,
   });
 
@@ -461,7 +468,7 @@ function MessagesTable({
           <DropdownMenuItem className="cursor-pointer" onClick={() => onView(m)}>
             <Eye className="h-3 w-3" /> View details
           </DropdownMenuItem>
-          {onResend && (
+          {onResend && m.status !== 'sending' && (
             <DropdownMenuItem className="cursor-pointer" disabled={resendingMessageId === m.id} onClick={() => onResend(m.id)}>
               <RotateCcw className="h-3 w-3" /> Resend
             </DropdownMenuItem>
@@ -492,7 +499,7 @@ function MessagesTable({
           </TableHeader>
           <TableBody>
             {rows.map((m) => {
-              const status = messageStatusBadge(m.stats);
+              const status = messageStatusBadge(m.stats, m.status);
               const source = sourceBadge(m.source);
               return (
                 <TableRow key={m.id}>
@@ -531,7 +538,7 @@ function MessagesTable({
 
       <div className="divide-y divide-border sm:hidden">
         {rows.map((m) => {
-          const status = messageStatusBadge(m.stats);
+          const status = messageStatusBadge(m.stats, m.status);
           return (
             <div key={m.id} className="flex items-center gap-1 px-3.5 py-3">
               <button type="button" onClick={() => onView(m)} className="min-w-0 flex-1 text-left active:opacity-70">
@@ -656,7 +663,7 @@ export function ReportsPage() {
   const resend = useMutation({
     mutationFn: resendFailedMessage,
     onSuccess: (data) => {
-      toast.success(`Resent — ${deliveredCount(data.stats)}/${data.stats.total} delivered.`);
+      toast.success(sendOutcomeText('Resent', data.stats));
       updateOrganization({ walletBalanceCredits: data.walletBalanceCredits });
       queryClient.invalidateQueries({ queryKey: ['messages'] });
     },
@@ -676,17 +683,13 @@ export function ReportsPage() {
 
   const viewDetail = useQuery({
     queryKey: ['message-recipients', viewingId],
-    queryFn: () => fetchMessageRecipients(viewingId!),
+    queryFn: () => fetchMessageDetail(viewingId!),
     enabled: !!viewingId,
   });
 
   function exportViewingCsv() {
-    if (!viewDetail.data) return;
-    const rows = [
-      ['Name', 'Phone', 'Status', 'Reason', 'Delivered at'],
-      ...viewDetail.data.recipients.map((r) => [r.name, r.phone, r.status, r.userReason, r.deliveredAt ? new Date(r.deliveredAt).toLocaleString() : '']),
-    ];
-    downloadCsv(`message-${viewingId}-recipients.csv`, rows);
+    if (!viewingId) return;
+    downloadMessageRecipientsCsv(viewingId).catch((err) => toast.error(apiErrorMessage(err)));
   }
 
   const cancelScheduled = useMutation({
@@ -870,6 +873,7 @@ export function ReportsPage() {
             <MessageDetailBody
               detail={viewDetail.data}
               onExportCsv={exportViewingCsv}
+              loadRecipients={(args) => fetchMessageRecipientsPage(viewingId!, args)}
               onResend={() => resend.mutate(viewingId!)}
               resending={resend.isPending && resend.variables === viewingId}
             />

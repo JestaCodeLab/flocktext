@@ -14,6 +14,14 @@ export function deliveredCount(stats: { delivered: number; submitted?: number })
   return stats.delivered + (stats.submitted ?? 0);
 }
 
+// Toast text for a send/resend response. A large send returns immediately with
+// stats.queued > 0 (it's still going out in the background), so "x/y delivered" would be a
+// misleading 0/N - say it's started instead.
+export function sendOutcomeText(verb: 'Sent' | 'Resent', stats: { total: number; delivered: number; submitted?: number; queued?: number }): string {
+  if ((stats.queued ?? 0) > 0) return `${verb} started — sending to ${stats.total.toLocaleString()} recipients in the background.`;
+  return `${verb} — ${deliveredCount(stats)}/${stats.total} delivered.`;
+}
+
 export const STATUS_ORDER: MessageRecipientStatus[] = ['delivered', 'submitted', 'pending', 'rejected', 'failed', 'skipped'];
 
 interface StatusMeta {

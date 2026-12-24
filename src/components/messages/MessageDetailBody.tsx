@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { Download, RotateCcw, Send, CheckCircle2, XCircle, Clock, CreditCard, Tag, Share2, ChevronLeft, ChevronRight, ArrowRight, TriangleAlert, UserPlus, Trash2, BarChart3, ChevronDown, MessageSquare, Info } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
@@ -40,9 +41,11 @@ export function sourceBadge(source: MessageDetail['source']) {
 // Admin-only column (see `showProvider` below) - 'hubtel' means BMS Africa left this
 // recipient stuck pending 5+ minutes and services/deliveryEscalation.js resent it
 // through the backup provider.
-export function providerBadge(provider: 'bms' | 'hubtel' | undefined) {
+export function providerBadge(provider: 'arkesel' | 'bms' | 'hubtel' | null | undefined) {
+  if (provider === 'arkesel') return { variant: 'outline' as const, label: 'Arkesel' };
   if (provider === 'hubtel') return { variant: 'secondary' as const, label: 'Hubtel (backup)' };
-  return { variant: 'outline' as const, label: 'BMS' };
+  if (provider === 'bms') return { variant: 'outline' as const, label: 'BMS' };
+  return { variant: 'ghost' as const, label: '—' };
 }
 
 export function downloadCsv(filename: string, rows: string[][]) {
@@ -342,7 +345,7 @@ function RecipientsTable({
                   <StatusBadge status={r.status} />
                   {r.resentStatus && <ResentStatusNote status={r.resentStatus} />}
                 </TableCell>
-                <TableCell className="text-muted-foreground">{(showProvider ? r.reason : r.userReason) || '—'}</TableCell>
+                <TableCell className="text-muted-foreground">{(showProvider ? r.reason : r.userReason) || (r.status === 'pending' ? 'Awaiting delivery report' : '—')}</TableCell>
                 {showProvider && (
                   <TableCell>
                     <Badge variant={providerBadge(r.provider).variant}>{providerBadge(r.provider).label}</Badge>
@@ -368,7 +371,7 @@ function RecipientsTable({
 
       <div className="divide-y divide-border sm:hidden">
         {pageRecipients.map((r) => {
-          const reason = (showProvider ? r.reason : r.userReason) || '—';
+          const reason = (showProvider ? r.reason : r.userReason) || (r.status === 'pending' ? 'Awaiting delivery report' : '—');
           return (
             <div key={r.id} className="px-3.5 py-3">
               <div className="flex items-center justify-between gap-2">
@@ -401,6 +404,74 @@ function RecipientsTable({
           );
         })}
       </div>
+    </>
+  );
+}
+
+// Loads one server-side page of recipients (optionally just one status tab's). When a caller
+// passes this to MessageDetailBody the report never holds more than one page of rows - needed
+// once a single send can have tens of thousands of recipients. Without it, MessageDetailBody
+// falls back to filtering/paging `detail.recipients` in the browser, as before (admin pages).
+export type LoadRecipients = (args: {
+  status?: MessageRecipientStatus;
+  page: number;
+  pageSize: number;
+}) => Promise<{ recipients: MessageDetail['recipients']; total: number }>;
+
+// One table + its pagination controls, fed either by a server page (loadRecipients) or by
+// the already-loaded full list (legacy). Only the visible tab mounts one, so only the active
+// tab ever fetches; the query key is nested under ['message-recipients', id] so existing
+// invalidations (after a resend/remove) refresh it, and includes the stats so a page
+// refreshes as delivery statuses resolve during the report's polling.
+function RecipientsPane({
+  detail,
+  status,
+  page,
+  onPageChange,
+  loadRecipients,
+  legacyRecipients,
+  tableProps,
+  queryKeyBase,
+}: {
+  detail: MessageDetail;
+  status?: MessageRecipientStatus;
+  page: number;
+  onPageChange: (page: number) => void;
+  loadRecipients?: LoadRecipients;
+  legacyRecipients?: MessageDetail['recipients'];
+  tableProps: Omit<React.ComponentProps<typeof RecipientsTable>, 'recipients' | 'page'>;
+  queryKeyBase: readonly unknown[];
+}) {
+  const paged = !!loadRecipients;
+  const statsKey = JSON.stringify(detail.stats);
+  const query = useQuery({
+    queryKey: [...queryKeyBase, 'page', status ?? 'all', page, statsKey],
+    queryFn: () => loadRecipients!({ status, page, pageSize: RECIPIENTS_PAGE_SIZE }),
+    enabled: paged,
+    placeholderData: keepPreviousData,
+  });
+
+  const fallbackTotal = status ? detail.stats[status] : detail.stats.total;
+  const rows = paged ? query.data?.recipients ?? [] : legacyRecipients ?? [];
+  const total = paged ? query.data?.total ?? fallbackTotal : rows.length;
+
+  // Removing the last row of the last page leaves `page` past the end (and the pagination
+  // controls hide themselves at one page) - step back to the real last page.
+  const lastPage = Math.max(1, Math.ceil(total / RECIPIENTS_PAGE_SIZE));
+  useEffect(() => {
+    if (paged && !query.isPlaceholderData && query.data && page > lastPage) onPageChange(lastPage);
+  }, [paged, query.isPlaceholderData, query.data, page, lastPage, onPageChange]);
+
+  return (
+    <>
+      {paged && query.isLoading ? (
+        <div className="px-3.5 py-8 text-center text-sm text-muted-foreground">Loading recipients…</div>
+      ) : paged && query.isError ? (
+        <div className="px-3.5 py-8 text-center text-sm text-destructive">Couldn't load recipients. Try again in a moment.</div>
+      ) : (
+        <RecipientsTable recipients={rows} page={paged ? 1 : page} {...tableProps} />
+      )}
+      <RecipientsPaginationControls page={page} total={total} onPageChange={onPageChange} />
     </>
   );
 }
@@ -555,6 +626,8 @@ export function MessageDetailBody({
   onRequestDeleteRecipient,
   deletingRecipientId,
   showProvider,
+  loadRecipients,
+  queryKeyBase,
 }: {
   detail: MessageDetail;
   variant?: 'page' | 'modal';
@@ -581,16 +654,25 @@ export function MessageDetailBody({
   // Admin-only: shows which SMS provider (BMS vs Hubtel backup) each recipient actually
   // went out through. Omitted on org self-service surfaces, which share this component.
   showProvider?: boolean;
+  // When given, recipient rows come from the server a page at a time (see LoadRecipients)
+  // instead of from `detail.recipients`, which the caller then leaves empty.
+  loadRecipients?: LoadRecipients;
+  // Prefix for the paged-rows queries. Must sit under the key the caller invalidates after a
+  // resend/remove (the org pages' ['message-recipients', id], an admin page's own key), so
+  // those invalidations refresh the visible page too. Defaults to the org key.
+  queryKeyBase?: readonly unknown[];
 }) {
+  const pagedQueryKeyBase = queryKeyBase ?? ['message-recipients', detail.id];
   // Bulk resend covers rejected only - failed (BMS "Not Delivered") was already billed,
   // so it's retried per-row from the Failed tab instead (see RecipientRowActions).
-  const rejectedCount = detail.recipients.filter((r) => r.status === 'rejected').length;
-  const skippedRecipients = detail.recipients.filter((r) => r.status === 'skipped');
-  const creditsNeededForSkipped = detail.segments * skippedRecipients.length;
-  const rejectedRecipients = detail.recipients.filter((r) => r.status === 'rejected');
-  const creditsNeededForRejected = detail.segments * rejectedRecipients.length;
-  const failedRecipients = detail.recipients.filter((r) => r.status === 'failed');
-  const creditsNeededForFailed = detail.segments * failedRecipients.length;
+  // Counts come from stats (always the full-message totals, kept in sync server-side) rather
+  // than from filtering `detail.recipients`, which may hold only one page - or none.
+  const rejectedCount = detail.stats.rejected;
+  const skippedCount = detail.stats.skipped;
+  const failedCount = detail.stats.failed;
+  const creditsNeededForSkipped = detail.segments * skippedCount;
+  const creditsNeededForRejected = detail.segments * rejectedCount;
+  const creditsNeededForFailed = detail.segments * failedCount;
 
   // One tab per status actually present in this message (no "All") - ordered via
   // STATUS_ORDER, which already puts 'delivered' first, so it's also the default tab
@@ -667,13 +749,12 @@ export function MessageDetailBody({
             ))}
           </TabsList>
           {statusTabs.map((tabStatus) => {
-            const tabRecipients = detail.recipients.filter((r) => r.status === tabStatus);
             const tabPage = pageByStatus[tabStatus] ?? 1;
             return (
               <TabsContent key={tabStatus} value={tabStatus}>
                 {tabStatus === 'skipped' && (
                   <SkippedResendNotice
-                    count={skippedRecipients.length}
+                    count={skippedCount}
                     creditsNeeded={creditsNeededForSkipped}
                     onResend={onResendSkipped}
                     resending={resendingSkipped}
@@ -681,7 +762,7 @@ export function MessageDetailBody({
                 )}
                 {tabStatus === 'failed' && (
                   <FailedResendNotice
-                    count={failedRecipients.length}
+                    count={failedCount}
                     creditsNeeded={creditsNeededForFailed}
                     onResend={onResendUndelivered}
                     resending={resendingUndelivered}
@@ -692,27 +773,29 @@ export function MessageDetailBody({
                 )}
                 {tabStatus === 'rejected' && (
                   <RejectedResendNotice
-                    count={rejectedRecipients.length}
+                    count={rejectedCount}
                     creditsNeeded={creditsNeededForRejected}
                     onResend={onResend}
                     resending={resending}
                   />
                 )}
                 <div className="overflow-hidden rounded-2xl border border-border bg-card">
-                  <RecipientsTable
-                    recipients={tabRecipients}
+                  <RecipientsPane
+                    detail={detail}
+                    status={tabStatus}
                     page={tabPage}
-                    showProvider={showProvider}
-                    showActions={tabStatus === 'skipped' || tabStatus === 'failed'}
-                    onResendOne={onResendOne}
-                    resendingOneId={resendingOneId}
-                    onRequestDeleteRecipient={onRequestDeleteRecipient}
-                    deletingRecipientId={deletingRecipientId}
-                  />
-                  <RecipientsPaginationControls
-                    page={tabPage}
-                    total={tabRecipients.length}
                     onPageChange={(p) => setPageByStatus((prev) => ({ ...prev, [tabStatus]: p }))}
+                    loadRecipients={loadRecipients}
+                    queryKeyBase={pagedQueryKeyBase}
+                    legacyRecipients={detail.recipients.filter((r) => r.status === tabStatus)}
+                    tableProps={{
+                      showProvider,
+                      showActions: tabStatus === 'skipped' || tabStatus === 'failed',
+                      onResendOne,
+                      resendingOneId,
+                      onRequestDeleteRecipient,
+                      deletingRecipientId,
+                    }}
                   />
                 </div>
               </TabsContent>
@@ -752,8 +835,15 @@ export function MessageDetailBody({
       </div>
 
       <div className="mt-2 overflow-hidden rounded-2xl border border-border bg-card">
-        <RecipientsTable recipients={detail.recipients} page={modalPage} />
-        <RecipientsPaginationControls page={modalPage} total={detail.recipients.length} onPageChange={setModalPage} />
+        <RecipientsPane
+          detail={detail}
+          page={modalPage}
+          onPageChange={setModalPage}
+          loadRecipients={loadRecipients}
+          queryKeyBase={pagedQueryKeyBase}
+          legacyRecipients={detail.recipients}
+          tableProps={{}}
+        />
       </div>
     </>
   );

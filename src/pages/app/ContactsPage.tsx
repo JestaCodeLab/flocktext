@@ -124,6 +124,7 @@ export function ContactsPage() {
       <ContactsTable
         contacts={contacts.data?.rows}
         isLoading={contacts.isLoading}
+        matching={contacts.data ? { total: contacts.data.total, search: search || undefined, range } : undefined}
         emptyMessage={`No ${entity.plural} yet. Add your first one above.`}
       />
       {contacts.data && (

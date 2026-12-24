@@ -46,10 +46,14 @@ export interface AdminOrgMessageStats {
   rejected: number;
   // Never attempted - the org's wallet ran out before this recipient's turn.
   skipped: number;
+  // A large send still going out in the background: recipients not yet handed to the provider.
+  queued?: number;
 }
 
 export interface AdminOrgMessageSummary {
   id: string;
+  // 'sending' = still going out in the background; its numbers are not final and the send can't be resent/deleted yet.
+  status?: 'sent' | 'sending';
   preview: string;
   recipients: string;
   senderId: string;
@@ -98,6 +102,31 @@ export async function fetchAdminOrgScheduledMessages(
 export async function fetchAdminOrgMessageRecipients(orgId: string, messageId: string) {
   const { data } = await adminApi.get<MessageDetail>(`/admin/organizations/${orgId}/messages/${messageId}/recipients`);
   return data;
+}
+
+// The message and its stats, with no recipient rows - rows then come a page at a time (see
+// fetchAdminOrgMessageRecipientsPage), so opening a big send's report doesn't download them all.
+export async function fetchAdminOrgMessageDetail(orgId: string, messageId: string) {
+  const { data } = await adminApi.get<MessageDetail>(`/admin/organizations/${orgId}/messages/${messageId}/recipients`, { params: { summary: 1 } });
+  return data;
+}
+
+export async function fetchAdminOrgMessageRecipientsPage(orgId: string, messageId: string, params: { status?: string; page: number; pageSize: number }) {
+  const { data } = await adminApi.get<MessageDetail & { recipientsTotal: number }>(`/admin/organizations/${orgId}/messages/${messageId}/recipients`, { params });
+  return { recipients: data.recipients, total: data.recipientsTotal };
+}
+
+// Full recipient CSV, streamed by the server.
+export async function downloadAdminOrgMessageRecipientsCsv(orgId: string, messageId: string) {
+  const { data } = await adminApi.get<Blob>(`/admin/organizations/${orgId}/messages/${messageId}/recipients/export`, { responseType: 'blob' });
+  const url = URL.createObjectURL(data);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `org-${orgId}-message-${messageId}-recipients.csv`;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  setTimeout(() => URL.revokeObjectURL(url), 0);
 }
 
 export interface ResendPendingResult {

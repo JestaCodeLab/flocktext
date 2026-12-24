@@ -5,11 +5,14 @@ import { ArrowLeft, RotateCcw, Send } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
-import { MessageDetailBody, downloadCsv } from '@/components/messages/MessageDetailBody';
+import { MessageDetailBody } from '@/components/messages/MessageDetailBody';
 import { DeleteRecipientDialog } from '@/components/messages/DeleteRecipientDialog';
 import { DeliveryTimeline } from '@/components/admin/DeliveryTimeline';
+import { SendProgressBanner } from '@/components/messages/SendProgressBanner';
 import {
-  fetchAdminOrgMessageRecipients,
+  fetchAdminOrgMessageDetail,
+  fetchAdminOrgMessageRecipientsPage,
+  downloadAdminOrgMessageRecipientsCsv,
   resendFailedMessage,
   resendPendingMessage,
   resendSkippedMessage,
@@ -20,7 +23,7 @@ import {
 } from '@/api/adminOrgMessages';
 import { fetchAdminOrganizationDetail } from '@/api/adminOrganizations';
 import { apiErrorMessage } from '@/api/client';
-import { deliveredCount } from '@/lib/messageStatus';
+import { sendOutcomeText } from '@/lib/messageStatus';
 
 // Mirrors messageStatusBadge's label logic in AdminOrgDeliveryReportPage.tsx - any
 // confirmed success wins first, regardless of other recipients failing/rejected/
@@ -53,12 +56,13 @@ export function AdminOrgMessageReportPage() {
 
   const detail = useQuery({
     queryKey: ['admin-org-message-recipients', orgId, messageId],
-    queryFn: () => fetchAdminOrgMessageRecipients(orgId, messageId!),
+    queryFn: () => fetchAdminOrgMessageDetail(orgId, messageId!),
     enabled: !!messageId,
     // 'submitted' (BMS-confirmed, still resolving) also counts as unresolved here,
     // same as 'pending' - see lib/messageStatus.ts.
+    // A large send still going out ('sending') polls too, to drive its progress bar.
     refetchInterval: (query) =>
-      (query.state.data?.stats.pending ?? 0) + (query.state.data?.stats.submitted ?? 0) > 0 ? 3000 : false,
+      query.state.data?.status === 'sending' || (query.state.data?.stats.pending ?? 0) + (query.state.data?.stats.submitted ?? 0) > 0 ? 3000 : false,
   });
 
   // Once every recipient resolves, the list pages' cached rows/summary/chart go stale -
@@ -78,7 +82,7 @@ export function AdminOrgMessageReportPage() {
   const resend = useMutation({
     mutationFn: () => resendPendingMessage(orgId, messageId!),
     onSuccess: (data) => {
-      toast.success(`Resent — ${deliveredCount(data.stats)}/${data.stats.total} delivered.`);
+      toast.success(sendOutcomeText('Resent', data.stats));
       queryClient.invalidateQueries({ queryKey: ['admin-org-messages', orgId] });
       queryClient.invalidateQueries({ queryKey: ['admin-org-messages-summary', orgId] });
       queryClient.invalidateQueries({ queryKey: ['admin-org-messages-chart', orgId] });
@@ -90,7 +94,7 @@ export function AdminOrgMessageReportPage() {
   const resendSkipped = useMutation({
     mutationFn: () => resendSkippedMessage(orgId, messageId!),
     onSuccess: (data) => {
-      toast.success(`Resent — ${deliveredCount(data.stats)}/${data.stats.total} delivered.`);
+      toast.success(sendOutcomeText('Resent', data.stats));
       queryClient.invalidateQueries({ queryKey: ['admin-org-messages', orgId] });
       queryClient.invalidateQueries({ queryKey: ['admin-org-messages-summary', orgId] });
       queryClient.invalidateQueries({ queryKey: ['admin-org-messages-chart', orgId] });
@@ -102,7 +106,7 @@ export function AdminOrgMessageReportPage() {
   const resendUndelivered = useMutation({
     mutationFn: () => resendUndeliveredMessage(orgId, messageId!),
     onSuccess: (data) => {
-      toast.success(`Resent — ${deliveredCount(data.stats)}/${data.stats.total} delivered.`);
+      toast.success(sendOutcomeText('Resent', data.stats));
       queryClient.invalidateQueries({ queryKey: ['admin-org-messages', orgId] });
       queryClient.invalidateQueries({ queryKey: ['admin-org-messages-summary', orgId] });
       queryClient.invalidateQueries({ queryKey: ['admin-org-messages-chart', orgId] });
@@ -116,7 +120,7 @@ export function AdminOrgMessageReportPage() {
   const resendFailed = useMutation({
     mutationFn: () => resendFailedMessage(orgId, messageId!),
     onSuccess: (data) => {
-      toast.success(`Resent — ${deliveredCount(data.stats)}/${data.stats.total} delivered.`);
+      toast.success(sendOutcomeText('Resent', data.stats));
       queryClient.invalidateQueries({ queryKey: ['admin-org-messages', orgId] });
       queryClient.invalidateQueries({ queryKey: ['admin-org-messages-summary', orgId] });
       queryClient.invalidateQueries({ queryKey: ['admin-org-messages-chart', orgId] });
@@ -149,23 +153,18 @@ export function AdminOrgMessageReportPage() {
     onError: (err) => toast.error(apiErrorMessage(err)),
   });
 
-  function exportCsv() {
-    if (!detail.data) return;
-    const rows = [
-      ['Name', 'Phone', 'Status', 'Reason', 'Delivered at', 'Provider'],
-      ...detail.data.recipients.map((r) => [
-        r.name,
-        r.phone,
-        r.status,
-        r.reason,
-        r.deliveredAt ? new Date(r.deliveredAt).toLocaleString() : '',
-        r.provider === 'hubtel' ? 'Hubtel (backup)' : 'BMS',
-      ]),
-    ];
-    downloadCsv(`org-${orgId}-message-${messageId}-recipients.csv`, rows);
-  }
+  // The page holds one page of rows at a time, so the export is built server-side.
+  const exportCsv = useMutation({
+    mutationFn: () => downloadAdminOrgMessageRecipientsCsv(orgId, messageId!),
+    onError: (err) => toast.error(apiErrorMessage(err)),
+  });
 
-  const isPending = detail.data ? statusLabel(detail.data.stats) === 'Pending' : false;
+  // While a large send is still going out, everything here is read-only: "pending" recipients
+  // are people it has already sent to (resending them would text them twice) and the rest
+  // haven't been sent yet. The server refuses these actions too (409); hiding them keeps the
+  // page from offering what would fail.
+  const sending = detail.data?.status === 'sending';
+  const isPending = detail.data ? !sending && statusLabel(detail.data.stats) === 'Pending' : false;
 
   return (
     <div>
@@ -205,20 +204,29 @@ export function AdminOrgMessageReportPage() {
 
       {detail.data && (
         <>
+          {sending && (
+            <SendProgressBanner
+              stats={detail.data.stats}
+              segments={detail.data.segments}
+              note="This send is still going out, so resend and delete actions are unavailable until it finishes. Only the church's own team can cancel it. The per-recipient list appears when it finishes."
+            />
+          )}
           <DeliveryTimeline detail={detail.data} />
           <MessageDetailBody
             detail={detail.data}
             variant="page"
-            onExportCsv={exportCsv}
-            onResend={() => resendFailed.mutate()}
+            onExportCsv={() => exportCsv.mutate()}
+            loadRecipients={(args) => fetchAdminOrgMessageRecipientsPage(orgId, messageId!, args)}
+            queryKeyBase={['admin-org-message-recipients', orgId, messageId]}
+            onResend={sending ? undefined : () => resendFailed.mutate()}
             resending={resendFailed.isPending}
-            onResendSkipped={() => resendSkipped.mutate()}
+            onResendSkipped={sending ? undefined : () => resendSkipped.mutate()}
             resendingSkipped={resendSkipped.isPending}
-            onResendUndelivered={() => resendUndelivered.mutate()}
+            onResendUndelivered={sending ? undefined : () => resendUndelivered.mutate()}
             resendingUndelivered={resendUndelivered.isPending}
-            onResendOne={(recipientId) => resendOne.mutate(recipientId)}
+            onResendOne={sending ? undefined : (recipientId) => resendOne.mutate(recipientId)}
             resendingOneId={resendOne.isPending ? resendOne.variables : null}
-            onRequestDeleteRecipient={(recipientId, recipientName) => setDeleteTarget({ id: recipientId, name: recipientName })}
+            onRequestDeleteRecipient={sending ? undefined : (recipientId, recipientName) => setDeleteTarget({ id: recipientId, name: recipientName })}
             deletingRecipientId={deleteRecipient.isPending ? deleteRecipient.variables : null}
             showProvider
           />

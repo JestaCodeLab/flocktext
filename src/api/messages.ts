@@ -40,7 +40,9 @@ export interface SendMessagePayload {
 
 export interface SendMessageResult {
   id: string;
-  stats: { total: number; delivered: number; failed: number; pending: number; rejected: number; submitted?: number };
+  // queued > 0 means a large send that is still going out in the background (the API
+  // returns immediately for sends over ~1,000 recipients) - the numbers above are not final.
+  stats: { total: number; delivered: number; failed: number; pending: number; rejected: number; submitted?: number; queued?: number };
   creditCost: number;
   walletBalanceCredits: number;
 }
@@ -128,6 +130,8 @@ export interface MessageStats {
   // from `failed` (which did reach the network and wasn't delivered) - see
   // MessageRecipientRow.status and REASONS.INSUFFICIENT_CREDITS server-side.
   skipped: number;
+  // Large background sends only: recipients not yet handed to the SMS provider. Absent/0 once done.
+  queued?: number;
 }
 
 export interface MessageSummary {
@@ -140,6 +144,8 @@ export interface MessageSummary {
   segments: number;
   creditCost: number;
   source: 'web' | 'api' | 'automation';
+  // 'sending' = a large send still going out in the background (can be cancelled).
+  status?: 'sent' | 'sending';
   stats: MessageStats;
 }
 
@@ -160,7 +166,7 @@ export interface MessageRecipientRow {
   deliveredAt: string | null;
   // Only populated by the admin-facing recipients endpoints (see api/adminOrgMessages.ts) -
   // undefined on the org self-service endpoint this type is also shared with.
-  provider?: 'bms' | 'hubtel';
+  provider?: 'arkesel' | 'bms' | 'hubtel' | null;
   // Set once services/deliveryEscalation.js resends this recipient through the backup
   // provider - admin-only, same as provider above.
   escalatedAt?: string | null;
@@ -175,6 +181,10 @@ export interface MessageRecipientRow {
 
 export interface MessageDetail {
   id: string;
+  // 'sending' while a large send is still going out - `recipients` is empty until it ends.
+  status?: 'sent' | 'sending';
+  // True once a cancel has been requested but the in-flight chunk hasn't finished yet.
+  cancelRequested?: boolean;
   body: string;
   date: string;
   senderId: string;
@@ -188,11 +198,40 @@ export interface MessageDetail {
   // failed because the whole BMS call never went through, a platform-side issue rather
   // than a bad number. See adminOrgMessagesController.js's `recipients`.
   providerUnavailableCount?: number;
+  // Admin endpoint only: figures the delivery timeline needs, computed server-side because the
+  // report no longer holds every recipient row to derive them from.
+  timeline?: { escalatedCount: number; firstEscalatedAt: string | null; lastUpdatedAt: string | null };
   recipients: MessageRecipientRow[];
 }
 
-export async function fetchMessageRecipients(id: string) {
-  const { data } = await api.get<MessageDetail>(`/messages/${id}/recipients`);
+// The message and its stats, without any recipient rows - what the report loads first.
+// Rows come a page at a time from fetchMessageRecipientsPage, so opening the report of a send
+// to tens of thousands of people never downloads them all.
+export async function fetchMessageDetail(id: string) {
+  const { data } = await api.get<MessageDetail>(`/messages/${id}/recipients`, { params: { summary: 1 } });
+  return data;
+}
+
+export async function fetchMessageRecipientsPage(id: string, params: { status?: string; page: number; pageSize: number }) {
+  const { data } = await api.get<MessageDetail & { recipientsTotal: number }>(`/messages/${id}/recipients`, { params });
+  return { recipients: data.recipients, total: data.recipientsTotal };
+}
+
+// Full recipient CSV, streamed by the server (the browser only ever holds one page).
+export async function downloadMessageRecipientsCsv(id: string) {
+  const { data } = await api.get<Blob>(`/messages/${id}/recipients/export`, { responseType: 'blob' });
+  const url = URL.createObjectURL(data);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `message-${id}-recipients.csv`;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  setTimeout(() => URL.revokeObjectURL(url), 0);
+}
+
+export async function cancelSendingMessage(id: string) {
+  const { data } = await api.post<{ id: string; status: string; stopped: boolean }>(`/messages/${id}/cancel`, {});
   return data;
 }
 

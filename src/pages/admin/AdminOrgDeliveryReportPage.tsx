@@ -58,7 +58,7 @@ import { fetchAdminOrganizationDetail } from '@/api/adminOrganizations';
 import { apiErrorMessage } from '@/api/client';
 import type { DateRangeParams } from '@/lib/dateRange';
 import { cn } from '@/lib/utils';
-import { STATUS_META, deliveredCount } from '@/lib/messageStatus';
+import { STATUS_META, deliveredCount, sendOutcomeText } from '@/lib/messageStatus';
 
 const PAGE_SIZE = 20;
 
@@ -68,7 +68,12 @@ const PAGE_SIZE = 20;
 // matching comment for the full reasoning). Failing that, "Pending" means nothing has
 // succeeded yet but nothing's definitively failed either. Only once neither applies
 // does a bad outcome (Failed/Rejected/Skipped) win.
-function messageStatusBadge(stats: AdminOrgMessageSummary['stats']) {
+function messageStatusBadge(stats: AdminOrgMessageSummary['stats'], status?: 'sent' | 'sending') {
+  // A large send still going out in the background - listed under Pending, numbers not final.
+  if (status === 'sending') {
+    const pct = stats.total > 0 ? Math.floor(((stats.total - (stats.queued ?? 0)) / stats.total) * 100) : 0;
+    return { variant: 'outline' as const, label: `Sending… ${pct}%`, className: 'border-primary/30 bg-primary/10 text-primary' };
+  }
   if (stats.delivered > 0) return { variant: 'success' as const, label: 'Delivered', className: '' };
   if (stats.submitted > 0) {
     return { variant: STATUS_META.submitted.badgeVariant, label: STATUS_META.submitted.label, className: STATUS_META.submitted.tintClassName ?? '' };
@@ -209,19 +214,20 @@ function MessagesTable({
           <DropdownMenuItem className="cursor-pointer" onClick={() => onView(m)}>
             <Eye className="h-3 w-3" /> View details
           </DropdownMenuItem>
-          {onResendPending && (
+          {onResendPending && m.status !== 'sending' && (
             <DropdownMenuItem className="cursor-pointer" disabled={resendingId === m.id} onClick={() => onResendPending(m.id)}>
               <RotateCcw className="h-3 w-3" /> Resend
             </DropdownMenuItem>
           )}
-          {onResendFailed && m.stats.rejected > 0 && (
+          {onResendFailed && m.stats.rejected > 0 && m.status !== 'sending' && (
             <DropdownMenuItem className="cursor-pointer" disabled={resendingFailedId === m.id} onClick={() => onResendFailed(m.id)}>
               <RotateCcw className="h-3 w-3" /> Resend
             </DropdownMenuItem>
           )}
           <DropdownMenuItem
             className="cursor-pointer text-destructive focus:text-destructive"
-            disabled={deletingId === m.id}
+            disabled={deletingId === m.id || m.status === 'sending'}
+            title={m.status === 'sending' ? 'Available once the send finishes' : undefined}
             onClick={() => onDelete(m.id)}
           >
             <Trash2 className="h-3 w-3" /> Delete
@@ -235,7 +241,7 @@ function MessagesTable({
     <>
       <MobileList>
         {rows.map((m) => {
-          const status = messageStatusBadge(m.stats);
+          const status = messageStatusBadge(m.stats, m.status);
           return (
             <MobileListCard key={m.id}>
               <div className="mb-2 flex items-start justify-between gap-2">
@@ -284,7 +290,7 @@ function MessagesTable({
           </TableHeader>
           <TableBody>
             {rows.map((m) => {
-              const status = messageStatusBadge(m.stats);
+              const status = messageStatusBadge(m.stats, m.status);
               return (
                 <TableRow key={m.id}>
                   <TableCell>
@@ -473,14 +479,20 @@ export function AdminOrgDeliveryReportPage() {
   const delivered = useQuery({
     queryKey: ['admin-org-messages', orgId, 'delivered', range, deliveredPage],
     queryFn: () => fetchAdminOrgMessages(orgId, 'delivered', range, { page: deliveredPage, pageSize: PAGE_SIZE }),
+    // Keep the "Sending… n%" badge live while a large send is going out.
+    refetchInterval: (query) => (query.state.data?.rows.some((r) => r.status === 'sending') ? 5000 : false),
   });
   const pending = useQuery({
     queryKey: ['admin-org-messages', orgId, 'pending', range, pendingPage],
     queryFn: () => fetchAdminOrgMessages(orgId, 'pending', range, { page: pendingPage, pageSize: PAGE_SIZE }),
+    // Keep the "Sending… n%" badge live while a large send is going out.
+    refetchInterval: (query) => (query.state.data?.rows.some((r) => r.status === 'sending') ? 5000 : false),
   });
   const failed = useQuery({
     queryKey: ['admin-org-messages', orgId, 'failed', range, failedPage],
     queryFn: () => fetchAdminOrgMessages(orgId, 'failed', range, { page: failedPage, pageSize: PAGE_SIZE }),
+    // Keep the "Sending… n%" badge live while a large send is going out.
+    refetchInterval: (query) => (query.state.data?.rows.some((r) => r.status === 'sending') ? 5000 : false),
   });
 
   const detail = useQuery({
@@ -509,7 +521,7 @@ export function AdminOrgDeliveryReportPage() {
   const resend = useMutation({
     mutationFn: (messageId: string) => resendPendingMessage(orgId, messageId),
     onSuccess: (data) => {
-      toast.success(`Resent — ${deliveredCount(data.stats)}/${data.stats.total} delivered.`);
+      toast.success(sendOutcomeText('Resent', data.stats));
       invalidateAll();
     },
     onError: (err) => toast.error(apiErrorMessage(err)),
@@ -518,7 +530,7 @@ export function AdminOrgDeliveryReportPage() {
   const resendFailed = useMutation({
     mutationFn: (messageId: string) => resendFailedMessage(orgId, messageId),
     onSuccess: (data) => {
-      toast.success(`Resent — ${deliveredCount(data.stats)}/${data.stats.total} delivered.`);
+      toast.success(sendOutcomeText('Resent', data.stats));
       invalidateAll();
     },
     onError: (err) => toast.error(apiErrorMessage(err)),
@@ -530,7 +542,7 @@ export function AdminOrgDeliveryReportPage() {
   const resendSkipped = useMutation({
     mutationFn: (messageId: string) => resendSkippedMessage(orgId, messageId),
     onSuccess: (data) => {
-      toast.success(`Resent — ${deliveredCount(data.stats)}/${data.stats.total} delivered.`);
+      toast.success(sendOutcomeText('Resent', data.stats));
       invalidateAll();
     },
     onError: (err) => toast.error(apiErrorMessage(err)),

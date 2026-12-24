@@ -4,19 +4,24 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, Send } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { Skeleton } from '@/components/ui/skeleton';
-import { MessageDetailBody, downloadCsv } from '@/components/messages/MessageDetailBody';
+import { MessageDetailBody } from '@/components/messages/MessageDetailBody';
 import { DeleteRecipientDialog } from '@/components/messages/DeleteRecipientDialog';
+import { SendProgressBanner } from '@/components/messages/SendProgressBanner';
 import {
-  fetchMessageRecipients,
+  fetchMessageDetail,
+  fetchMessageRecipientsPage,
+  downloadMessageRecipientsCsv,
   resendFailedMessage,
   resendSkippedMessage,
   resendUndeliveredMessage,
   resendOneRecipient,
   deleteMessageRecipient,
+  cancelSendingMessage,
 } from '@/api/messages';
 import { apiErrorMessage } from '@/api/client';
+import { fetchWallet } from '@/api/wallet';
 import { useAuthStore } from '@/store/authStore';
-import { deliveredCount } from '@/lib/messageStatus';
+import { sendOutcomeText } from '@/lib/messageStatus';
 
 export function MessageReportPage() {
   const { id } = useParams<{ id: string }>();
@@ -26,13 +31,41 @@ export function MessageReportPage() {
 
   const detail = useQuery({
     queryKey: ['message-recipients', id],
-    queryFn: () => fetchMessageRecipients(id!),
+    queryFn: () => fetchMessageDetail(id!),
     enabled: !!id,
     // Keep polling while delivery is still resolving so the breakdown updates live.
     // 'submitted' (BMS-confirmed, still resolving) also counts as unresolved here,
     // same as 'pending' - see lib/messageStatus.ts.
+    // A large send still going out ('sending') polls too, to drive the progress bar -
+    // its response carries stats only, not the (huge, still-filling) recipient list.
     refetchInterval: (query) =>
-      (query.state.data?.stats.pending ?? 0) + (query.state.data?.stats.submitted ?? 0) > 0 ? 3000 : false,
+      query.state.data?.status === 'sending' || (query.state.data?.stats.pending ?? 0) + (query.state.data?.stats.submitted ?? 0) > 0 ? 3000 : false,
+  });
+
+  // When a background send ends (finished or cancelled), refresh the history lists.
+  const prevStatusRef = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    const status = detail.data?.status;
+    if (prevStatusRef.current === 'sending' && status && status !== 'sending') {
+      queryClient.invalidateQueries({ queryKey: ['messages'] });
+      queryClient.invalidateQueries({ queryKey: ['dashboard-summary'] });
+      // A cancel refunds unsent credits (and rejected ones refund as they resolve), so the
+      // header balance needs a fresh read rather than the figure from when the send started.
+      fetchWallet()
+        .then((w) => updateOrganization({ walletBalanceCredits: w.walletBalanceCredits }))
+        .catch(() => {});
+    }
+    prevStatusRef.current = status;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [detail.data?.status]);
+
+  const cancelSend = useMutation({
+    mutationFn: () => cancelSendingMessage(id!),
+    onSuccess: (data) => {
+      toast.success(data.stopped ? 'Send cancelled. Credits for unsent recipients were refunded.' : 'Cancelling — stopping after the current batch.');
+      queryClient.invalidateQueries({ queryKey: ['message-recipients', id] });
+    },
+    onError: (err) => toast.error(apiErrorMessage(err)),
   });
 
   // The flat Delivered/Failed lists only fetch on mount + manual refresh, so once this
@@ -50,7 +83,7 @@ export function MessageReportPage() {
   const resend = useMutation({
     mutationFn: () => resendFailedMessage(id!),
     onSuccess: (data) => {
-      toast.success(`Resent — ${deliveredCount(data.stats)}/${data.stats.total} delivered.`);
+      toast.success(sendOutcomeText('Resent', data.stats));
       updateOrganization({ walletBalanceCredits: data.walletBalanceCredits });
       queryClient.invalidateQueries({ queryKey: ['messages'] });
     },
@@ -60,7 +93,7 @@ export function MessageReportPage() {
   const resendSkipped = useMutation({
     mutationFn: () => resendSkippedMessage(id!),
     onSuccess: (data) => {
-      toast.success(`Resent — ${deliveredCount(data.stats)}/${data.stats.total} delivered.`);
+      toast.success(sendOutcomeText('Resent', data.stats));
       updateOrganization({ walletBalanceCredits: data.walletBalanceCredits });
       queryClient.invalidateQueries({ queryKey: ['messages'] });
     },
@@ -70,7 +103,7 @@ export function MessageReportPage() {
   const resendUndelivered = useMutation({
     mutationFn: () => resendUndeliveredMessage(id!),
     onSuccess: (data) => {
-      toast.success(`Resent — ${deliveredCount(data.stats)}/${data.stats.total} delivered.`);
+      toast.success(sendOutcomeText('Resent', data.stats));
       updateOrganization({ walletBalanceCredits: data.walletBalanceCredits });
       queryClient.invalidateQueries({ queryKey: ['messages'] });
     },
@@ -100,14 +133,11 @@ export function MessageReportPage() {
   });
 
 
-  function exportCsv() {
-    if (!detail.data) return;
-    const rows = [
-      ['Name', 'Phone', 'Status', 'Reason', 'Delivered at'],
-      ...detail.data.recipients.map((r) => [r.name, r.phone, r.status, r.userReason, r.deliveredAt ? new Date(r.deliveredAt).toLocaleString() : '']),
-    ];
-    downloadCsv(`message-${id}-recipients.csv`, rows);
-  }
+  // The page only ever holds one page of rows, so the export is built server-side.
+  const exportCsv = useMutation({
+    mutationFn: () => downloadMessageRecipientsCsv(id!),
+    onError: (err) => toast.error(apiErrorMessage(err)),
+  });
 
   return (
     <div>
@@ -139,20 +169,33 @@ export function MessageReportPage() {
         </div>
       )}
 
+      {detail.data?.status === 'sending' && (
+        <SendProgressBanner
+          stats={detail.data.stats}
+          segments={detail.data.segments}
+          cancelRequested={detail.data.cancelRequested}
+          onCancel={() => cancelSend.mutate()}
+          cancelling={cancelSend.isPending}
+        />
+      )}
+
       {detail.data && (
         <MessageDetailBody
           detail={detail.data}
           variant="page"
-          onExportCsv={exportCsv}
-          onResend={() => resend.mutate()}
+          onExportCsv={() => exportCsv.mutate()}
+          loadRecipients={(args) => fetchMessageRecipientsPage(id!, args)}
+          // While the send is still going out, resend/remove would act on people it has already sent to
+          // (the server refuses with a 409) - don't offer them until it finishes.
+          onResend={detail.data.status === 'sending' ? undefined : () => resend.mutate()}
           resending={resend.isPending}
-          onResendSkipped={() => resendSkipped.mutate()}
+          onResendSkipped={detail.data.status === 'sending' ? undefined : () => resendSkipped.mutate()}
           resendingSkipped={resendSkipped.isPending}
-          onResendUndelivered={() => resendUndelivered.mutate()}
+          onResendUndelivered={detail.data.status === 'sending' ? undefined : () => resendUndelivered.mutate()}
           resendingUndelivered={resendUndelivered.isPending}
-          onResendOne={(recipientId) => resendOne.mutate(recipientId)}
+          onResendOne={detail.data.status === 'sending' ? undefined : (recipientId) => resendOne.mutate(recipientId)}
           resendingOneId={resendOne.isPending ? resendOne.variables : null}
-          onRequestDeleteRecipient={(recipientId, recipientName) => setDeleteTarget({ id: recipientId, name: recipientName })}
+          onRequestDeleteRecipient={detail.data.status === 'sending' ? undefined : (recipientId, recipientName) => setDeleteTarget({ id: recipientId, name: recipientName })}
           deletingRecipientId={deleteRecipient.isPending ? deleteRecipient.variables : null}
         />
       )}

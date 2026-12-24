@@ -45,15 +45,20 @@ function computeMilestones(detail: MessageDetail): Milestone[] {
     },
   ];
 
+  // The server sends these figures with the report (`detail.timeline`) now that the page may
+  // hold only some of the recipient rows; deriving them from `detail.recipients` stays as the
+  // fallback for responses that carry the full list instead.
   const escalated = detail.recipients.filter((r) => r.escalatedAt).map((r) => ({ at: r.escalatedAt! }));
-  if (escalated.length) {
+  const escalatedCount = detail.timeline ? detail.timeline.escalatedCount : escalated.length;
+  const firstEscalatedAt = detail.timeline ? detail.timeline.firstEscalatedAt : escalated.length ? earliest(escalated).at : null;
+  if (escalatedCount > 0 && firstEscalatedAt) {
     milestones.push({
       key: 'escalated',
       icon: Zap,
       label: 'Retried',
       done: true,
-      at: earliest(escalated).at,
-      sub: `${escalated.length} resent after staying pending`,
+      at: firstEscalatedAt,
+      sub: `${escalatedCount} resent after staying pending`,
     });
   }
 
@@ -63,12 +68,17 @@ function computeMilestones(detail: MessageDetail): Milestone[] {
       .map((r) => r.updatedAt || r.deliveredAt)
       .filter((t): t is string => Boolean(t))
       .map((at) => ({ at }));
+    const lastResolvedAt = detail.timeline
+      ? detail.timeline.lastUpdatedAt
+      : resolvedTimes.length
+        ? resolvedTimes.reduce((a, b) => (new Date(a.at) > new Date(b.at) ? a : b)).at
+        : null;
     milestones.push({
       key: 'terminal',
       icon: Flag,
       label: 'Delivered',
       done: true,
-      at: resolvedTimes.length ? resolvedTimes.reduce((a, b) => (new Date(a.at) > new Date(b.at) ? a : b)).at : detail.date,
+      at: lastResolvedAt ?? detail.date,
       sub: `${detail.stats.delivered} delivered, ${detail.stats.rejected} rejected, ${detail.stats.failed} failed`,
     });
   } else {

@@ -12,7 +12,9 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '
 import { EditContactDialog } from '@/components/contacts/EditContactDialog';
 import { ContactDetailDialog } from '@/components/contacts/ContactDetailDialog';
 import { ImportGroupPrompt } from '@/components/contacts/ImportGroupPrompt';
-import { deleteContact, bulkDeleteContacts, removeContactsFromGroup, type Contact } from '@/api/contacts';
+import { Input } from '@/components/ui/input';
+import { deleteContact, bulkDeleteContacts, bulkDeleteMatchingContacts, removeContactsFromGroup, type Contact } from '@/api/contacts';
+import type { DateRangeParams } from '@/lib/dateRange';
 import { apiErrorMessage } from '@/api/client';
 import { useEntityLabels } from '@/lib/terminology';
 import { cn } from '@/lib/utils';
@@ -34,12 +36,19 @@ export function ContactsTable({
   isLoading,
   emptyMessage,
   groupId,
+  matching,
 }: {
   contacts: Contact[] | undefined;
   isLoading: boolean;
   emptyMessage?: string;
   /** When set, the table is rendered in the context of this group and offers a "remove from group" action alongside edit/delete. */
   groupId?: string;
+  /**
+   * The full result set behind this (paginated) page - when given, selecting every row on the
+   * page offers "select all N matching", so a bulk delete can cover every page at once instead
+   * of at most one page's worth. Omitted for views with no such server-side filter (e.g. a group).
+   */
+  matching?: { total: number; search?: string; range?: DateRangeParams };
 }) {
   const queryClient = useQueryClient();
   const entity = useEntityLabels();
@@ -48,6 +57,9 @@ export function ContactsTable({
   const [viewingContact, setViewingContact] = useState<Contact | null>(null);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [confirmingBulkDelete, setConfirmingBulkDelete] = useState(false);
+  // True once the user opts to act on every matching contact on every page, not just the ticked rows.
+  const [selectAllMatching, setSelectAllMatching] = useState(false);
+  const [deleteConfirmText, setDeleteConfirmText] = useState('');
   const [showGroupPrompt, setShowGroupPrompt] = useState(false);
   // Mobile only: cards open the detail dialog by default; select mode turns taps into toggles.
   const [selectMode, setSelectMode] = useState(false);
@@ -58,6 +70,7 @@ export function ContactsTable({
   // previously selected ids may no longer be visible, so the selection resets with it.
   useEffect(() => {
     setSelectedIds(new Set());
+    setSelectAllMatching(false);
     setShowGroupPrompt(false);
   }, [contacts]);
 
@@ -68,6 +81,7 @@ export function ContactsTable({
   }
 
   function toggleSelect(id: string) {
+    setSelectAllMatching(false);
     setSelectedIds((prev) => {
       const next = new Set(prev);
       if (next.has(id)) next.delete(id);
@@ -77,6 +91,7 @@ export function ContactsTable({
   }
 
   function toggleSelectAll() {
+    setSelectAllMatching(false);
     setSelectedIds((prev) => {
       if (!contacts?.length) return prev;
       const allSelected = contacts.every((c) => prev.has(c.id));
@@ -103,10 +118,21 @@ export function ContactsTable({
     onError: (err) => toast.error(apiErrorMessage(err)),
   });
 
+  // Typed confirmation (the count, in words) guards the all-pages delete only - a ticked
+  // page of rows keeps the existing one-click confirm.
+  const deleteTargetCount = selectAllMatching && matching ? matching.total : selectedIds.size;
+  const needsTypedConfirm = selectAllMatching && !!matching;
+  const typedConfirmOk = !needsTypedConfirm || deleteConfirmText.trim().toUpperCase() === 'DELETE';
+
   const bulkDelete = useMutation({
-    mutationFn: () => bulkDeleteContacts(Array.from(selectedIds)),
+    mutationFn: () =>
+      selectAllMatching && matching
+        ? bulkDeleteMatchingContacts({ expectedCount: matching.total, search: matching.search, range: matching.range })
+        : bulkDeleteContacts(Array.from(selectedIds)),
     onSuccess: (result) => {
       setConfirmingBulkDelete(false);
+      setDeleteConfirmText('');
+      setSelectAllMatching(false);
       setSelectedIds(new Set());
       invalidate();
       toast.success(`Deleted ${result.deleted} ${result.deleted === 1 ? entity.singular : entity.plural}.`);
@@ -138,9 +164,30 @@ export function ContactsTable({
     <div className="sm:overflow-hidden sm:rounded-2xl sm:border sm:border-border sm:bg-card">
       {selectedIds.size > 0 && (
         <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-secondary/40 px-4 py-2.5 sm:mb-0 sm:rounded-none sm:border-0 sm:border-b">
-          <div className="text-sm font-semibold">{selectedIds.size} selected</div>
+          <div className="text-sm font-semibold">
+            {selectAllMatching && matching ? (
+              <>All {matching.total.toLocaleString()} {matching.total === 1 ? entity.singular : entity.plural} selected</>
+            ) : (
+              <>{selectedIds.size} selected</>
+            )}
+            {!selectAllMatching && matching && allSelected && matching.total > (contacts?.length ?? 0) && (
+              <>
+                <span className="ml-2 font-normal text-muted-foreground">All {selectedIds.size} on this page are selected.</span>
+                <button type="button" className="ml-2 font-semibold text-primary underline underline-offset-2" onClick={() => setSelectAllMatching(true)}>
+                  Select all {matching.total.toLocaleString()} {matching.search || matching.range?.preset !== 'all_time' ? 'matching' : entity.plural}
+                </button>
+              </>
+            )}
+          </div>
           <div className="flex flex-wrap items-center gap-2">
-            <Button size="sm" variant="ghost" onClick={() => setSelectedIds(new Set())}>
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => {
+                setSelectAllMatching(false);
+                setSelectedIds(new Set());
+              }}
+            >
               Clear
             </Button>
             {groupId ? (
@@ -150,9 +197,11 @@ export function ContactsTable({
               </Button>
             ) : (
               <>
-                <Button size="sm" variant="outline" onClick={() => setShowGroupPrompt((v) => !v)}>
-                  <Users className="h-3.5 w-3.5" /> Add to group
-                </Button>
+                {!selectAllMatching && (
+                  <Button size="sm" variant="outline" onClick={() => setShowGroupPrompt((v) => !v)}>
+                    <Users className="h-3.5 w-3.5" /> Add to group
+                  </Button>
+                )}
                 <Button size="sm" variant="destructive" onClick={() => setConfirmingBulkDelete(true)}>
                   <Trash2 className="h-3.5 w-3.5" /> Delete
                 </Button>
@@ -394,20 +443,40 @@ export function ContactsTable({
         </DialogContent>
       </Dialog>
 
-      <Dialog open={confirmingBulkDelete} onOpenChange={setConfirmingBulkDelete}>
+      <Dialog
+        open={confirmingBulkDelete}
+        onOpenChange={(open) => {
+          setConfirmingBulkDelete(open);
+          if (!open) setDeleteConfirmText('');
+        }}
+      >
         <DialogContent>
           <DialogHeader>
             <DialogTitle>
-              Delete {selectedIds.size} {selectedIds.size === 1 ? entity.singular : entity.plural}?
+              Delete {deleteTargetCount.toLocaleString()} {deleteTargetCount === 1 ? entity.singular : entity.plural}?
             </DialogTitle>
           </DialogHeader>
-          <div className="text-sm text-muted-foreground">This permanently removes them and cannot be undone.</div>
+          <div className="space-y-3 text-sm text-muted-foreground">
+            <div>
+              {needsTypedConfirm
+                ? `This permanently removes every ${entity.singular} matching your current view, across all pages, and cannot be undone.`
+                : 'This permanently removes them and cannot be undone.'}
+            </div>
+            {needsTypedConfirm && (
+              <div>
+                <div className="mb-1.5">
+                  Type <span className="font-semibold text-foreground">DELETE</span> to confirm.
+                </div>
+                <Input value={deleteConfirmText} onChange={(e) => setDeleteConfirmText(e.target.value)} placeholder="DELETE" autoComplete="off" />
+              </div>
+            )}
+          </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setConfirmingBulkDelete(false)}>
               Cancel
             </Button>
-            <Button variant="destructive" disabled={bulkDelete.isPending} onClick={() => bulkDelete.mutate()}>
-              {bulkDelete.isPending ? 'Deleting…' : `Delete ${selectedIds.size}`}
+            <Button variant="destructive" disabled={bulkDelete.isPending || !typedConfirmOk} onClick={() => bulkDelete.mutate()}>
+              {bulkDelete.isPending ? 'Deleting…' : `Delete ${deleteTargetCount.toLocaleString()}`}
             </Button>
           </DialogFooter>
         </DialogContent>

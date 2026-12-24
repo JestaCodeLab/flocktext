@@ -67,6 +67,7 @@ const ACTION_LABELS: Record<string, string> = {
   'organization.profile_updated': 'Profile updated',
   'organization.notification_prefs_updated': 'Notification settings updated',
   'message.sent': 'SMS sent',
+  'message.send_cancelled': 'SMS send cancelled',
   'message.scheduled': 'SMS scheduled',
   'ticket.created': 'Support ticket created',
   'addon.purchase': 'Addon purchased',
