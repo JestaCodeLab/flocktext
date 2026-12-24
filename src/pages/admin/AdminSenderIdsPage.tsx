@@ -76,16 +76,16 @@ export function AdminSenderIdsPage() {
   const register = useMutation({
     mutationFn: (row: AdminSenderIdRow) => registerSenderId(row.orgId, row.senderIdId),
     onSuccess: () => {
-      toast.success('Submitted to BMS Africa for registration.');
+      toast.success('Submitted to the SMS provider for registration.');
       invalidate();
     },
-    onError: (err) => toast.error(apiErrorMessage(err, 'Could not register this sender ID with BMS Africa.')),
+    onError: (err) => toast.error(apiErrorMessage(err, 'Could not register this sender ID with the SMS provider.')),
   });
 
   const markRegistered = useMutation({
     mutationFn: (row: AdminSenderIdRow) => markSenderIdRegistered(row.orgId, row.senderIdId),
     onSuccess: () => {
-      toast.success('Marked as already registered with BMS Africa.');
+      toast.success('Marked as already registered with the SMS provider.');
       invalidate();
     },
     onError: (err) => toast.error(apiErrorMessage(err)),
@@ -123,8 +123,8 @@ export function AdminSenderIdsPage() {
     },
     onSuccess: ({ checked, failed }) => {
       invalidate();
-      if (failed) toast.error(`Checked ${checked}, ${failed} could not be checked with BMS Africa.`);
-      else toast.success(checked ? `Checked ${checked} sender ID${checked === 1 ? '' : 's'} with BMS Africa.` : 'Nothing submitted to BMS is waiting on a status.');
+      if (failed) toast.error(`Checked ${checked}, ${failed} could not be checked with the SMS provider.`);
+      else toast.success(checked ? `Checked ${checked} sender ID${checked === 1 ? '' : 's'} with the SMS provider.` : 'Nothing submitted to the provider is waiting on a status.');
     },
   });
 
@@ -201,7 +201,7 @@ export function AdminSenderIdsPage() {
                 className="cursor-pointer"
                 disabled={markRegistered.isPending}
                 onClick={() => markRegistered.mutate(row)}
-                title="Use if this sender ID was already registered with BMS Africa before this request"
+                title="Use if this sender ID was already registered with the SMS provider before this request"
               >
                 <CircleCheck className="h-3.5 w-3.5" /> Already registered
               </DropdownMenuItem>
@@ -218,7 +218,7 @@ export function AdminSenderIdsPage() {
           {row.status === 'processing' && (
             <>
               <DropdownMenuItem className="cursor-pointer" disabled={sync.isPending} onClick={() => sync.mutate(row)}>
-                <RefreshCw className="h-3.5 w-3.5" /> Check BMS status
+                <RefreshCw className="h-3.5 w-3.5" /> Check provider status
               </DropdownMenuItem>
               {!isBmsRejected(row.bmsStatus) && (
                 <DropdownMenuItem className="cursor-pointer" disabled={approve.isPending} onClick={() => approve.mutate(row)}>
@@ -301,7 +301,7 @@ export function AdminSenderIdsPage() {
               <MobileListRow label="Purpose" value={row.purpose || '—'} />
               <MobileListRow label="Status" value={<Badge variant={senderIdStatusVariant[row.status]}>{senderIdStatusLabel[row.status]}</Badge>} />
               {showReason && <MobileListRow label="Reason" value={row.rejectionReason || '—'} />}
-              {!showReason && <MobileListRow label="BMS status" value={row.bmsStatus || '—'} />}
+              {!showReason && <MobileListRow label="Provider status" value={row.bmsStatus || '—'} />}
               <MobileListRow label="Submitted" value={new Date(row.submittedAt).toLocaleDateString()} />
             </MobileListCard>
           ))}
@@ -316,7 +316,7 @@ export function AdminSenderIdsPage() {
                 <TableHead>Sender ID</TableHead>
                 <TableHead>Purpose</TableHead>
                 <TableHead>Status</TableHead>
-                <TableHead>{showReason ? 'Reason' : 'BMS status'}</TableHead>
+                <TableHead>{showReason ? 'Reason' : 'Provider status'}</TableHead>
                 <TableHead>Submitted</TableHead>
                 <TableHead className="w-0">Actions</TableHead>
               </TableRow>
@@ -394,7 +394,7 @@ export function AdminSenderIdsPage() {
               size="sm"
               disabled={refreshPending.isPending}
               onClick={() => refreshPending.mutate(pendingRows.filter((r) => r.status === 'processing'))}
-              title="Re-check every sender ID submitted to BMS Africa that is waiting on a status"
+              title="Re-check every sender ID submitted to the SMS provider that is waiting on a status"
             >
               <RefreshCw className={cn('h-3.5 w-3.5', refreshPending.isPending && 'animate-spin')} />
               {refreshPending.isPending ? 'Refreshing…' : 'Refresh statuses'}

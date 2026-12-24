@@ -27,7 +27,7 @@ export function DeleteSenderIdPermanentlyDialog({
             </p>
           )}
           This removes the record outright rather than just hiding it — it won't be recoverable with Restore afterward. Make
-          sure it's already been deregistered on BMS Africa's own dashboard first (there's no API for that), since this only
+          sure it's already been deregistered on the SMS provider's own dashboard first (there's no API for that), since this only
           cleans up FlockText's own record of it.
         </div>
         <DialogFooter>

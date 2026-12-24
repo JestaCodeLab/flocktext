@@ -282,7 +282,7 @@ export function AdminDeliveryReportPage() {
         r.status,
         r.reason,
         r.deliveredAt ? new Date(r.deliveredAt).toLocaleString() : '',
-        r.provider === 'hubtel' ? 'Hubtel (backup)' : 'BMS',
+        providerBadge(r.provider).label,
       ]),
     ];
     downloadCsv(`admin-broadcast-${viewingId}-recipients.csv`, rows);

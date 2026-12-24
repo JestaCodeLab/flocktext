@@ -33,7 +33,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { DateRangeFilter } from '@/components/filters/DateRangeFilter';
-import { MessageDetailBody, MiniStatCard, downloadCsv, sourceBadge } from '@/components/messages/MessageDetailBody';
+import { MessageDetailBody, MiniStatCard, downloadCsv, providerBadge, sourceBadge } from '@/components/messages/MessageDetailBody';
 import { StatusInfoButton } from '@/components/messages/StatusInfoButton';
 import { ResendPendingDialog } from '@/components/admin/ResendPendingDialog';
 import { ResendFailedDialog } from '@/components/admin/ResendFailedDialog';
@@ -569,7 +569,7 @@ export function AdminOrgDeliveryReportPage() {
         r.status,
         r.reason,
         r.deliveredAt ? new Date(r.deliveredAt).toLocaleString() : '',
-        r.provider === 'hubtel' ? 'Hubtel (backup)' : 'BMS',
+        providerBadge(r.provider).label,
       ]),
     ];
     downloadCsv(`org-${orgId}-message-${viewingId}-recipients.csv`, rows);

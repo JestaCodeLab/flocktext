@@ -91,7 +91,7 @@ export function ReassignSenderIdDialog({
             )}
           </div>
           <div className="text-xs text-muted-foreground">
-            Its status and BMS registration carry over unchanged. It won't be the primary sender ID on the new organization
+            Its status and provider registration carry over unchanged. It won't be the primary sender ID on the new organization
             unless that's their first one.
           </div>
         </div>

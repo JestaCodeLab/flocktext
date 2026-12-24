@@ -224,16 +224,16 @@ export function AdminOrganizationDetailPage() {
   const register = useMutation({
     mutationFn: (senderIdId: string) => registerSenderId(id!, senderIdId),
     onSuccess: () => {
-      toast.success('Submitted to BMS Africa for registration.');
+      toast.success('Submitted to the SMS provider for registration.');
       invalidate();
     },
-    onError: (err) => toast.error(apiErrorMessage(err, 'Could not register this sender ID with BMS Africa.')),
+    onError: (err) => toast.error(apiErrorMessage(err, 'Could not register this sender ID with the SMS provider.')),
   });
 
   const markRegistered = useMutation({
     mutationFn: (senderIdId: string) => markSenderIdRegistered(id!, senderIdId),
     onSuccess: () => {
-      toast.success('Marked as already registered with BMS Africa.');
+      toast.success('Marked as already registered with the SMS provider.');
       invalidate();
     },
     onError: (err) => toast.error(apiErrorMessage(err)),
@@ -373,7 +373,7 @@ export function AdminOrganizationDetailPage() {
                 className="cursor-pointer"
                 disabled={markRegistered.isPending}
                 onClick={() => markRegistered.mutate(s.id)}
-                title="Use if this sender ID was already registered with BMS Africa before this request"
+                title="Use if this sender ID was already registered with the SMS provider before this request"
               >
                 <CircleCheck className="h-3.5 w-3.5" /> Already registered
               </DropdownMenuItem>
@@ -400,7 +400,7 @@ export function AdminOrganizationDetailPage() {
           {s.status === 'processing' && (
             <>
               <DropdownMenuItem className="cursor-pointer" disabled={syncBms.isPending} onClick={() => syncBms.mutate(s.id)}>
-                <RefreshCw className="h-3.5 w-3.5" /> Check BMS status
+                <RefreshCw className="h-3.5 w-3.5" /> Check provider status
               </DropdownMenuItem>
               {!isBmsRejected(s.bmsStatus) && (
                 <DropdownMenuItem className="cursor-pointer" disabled={approve.isPending} onClick={() => approve.mutate(s.id)}>
@@ -673,7 +673,7 @@ export function AdminOrganizationDetailPage() {
                 </div>
                 <MobileListRow label="Purpose" value={s.purpose || '—'} />
                 <MobileListRow label="Status" value={<Badge variant={senderIdStatusVariant[s.status]}>{senderIdStatusLabel[s.status]}</Badge>} />
-                <MobileListRow label="BMS status" value={s.bmsStatus || '—'} />
+                <MobileListRow label="Provider status" value={s.bmsStatus || '—'} />
               </MobileListCard>
             ))}
           </MobileList>
@@ -686,7 +686,7 @@ export function AdminOrganizationDetailPage() {
                   <TableHead>Sender ID</TableHead>
                   <TableHead>Purpose</TableHead>
                   <TableHead>Status</TableHead>
-                  <TableHead>BMS status</TableHead>
+                  <TableHead>Provider status</TableHead>
                   <TableHead className="w-0">Actions</TableHead>
                 </TableRow>
               </TableHeader>
