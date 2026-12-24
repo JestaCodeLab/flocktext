@@ -10,10 +10,8 @@ import { sendOrgSms } from '@/api/adminOrganizations';
 import { fetchAdminTemplates } from '@/api/adminTemplates';
 import { apiErrorMessage } from '@/api/client';
 import type { AdminOrgUser } from '@/types/admin';
+import { countSegments } from '@/lib/smsSegments';
 
-function countSegments(body: string) {
-  return Math.max(1, Math.ceil(body.length / 160));
-}
 
 export function SendOrgSmsDialog({
   orgId,
@@ -101,7 +99,7 @@ export function SendOrgSmsDialog({
               autoFocus
             />
             <div className="text-xs text-muted-foreground">
-              {body.length}/160 characters — {countSegments(body)} SMS segment(s)
+              {body.length} characters — {countSegments(body)} SMS segment(s)
             </div>
           </div>
         </div>

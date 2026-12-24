@@ -17,6 +17,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { FeatureAnnouncementModal } from '@/components/announcements/FeatureAnnouncementModal';
+import { analyzeSms, countSegments, isOverUnicodeLimit, plainifyText, UNICODE_MAX_CHARS } from '@/lib/smsSegments';
 import { AddSenderIdDialog } from '@/components/organization/AddSenderIdDialog';
 import { ImportContactsWizard } from '@/components/contacts/ImportContactsWizard';
 import { DatePicker } from '@/components/ui/date-picker';
@@ -56,9 +57,6 @@ interface ReadinessCheck {
   onAction?: () => void;
 }
 
-function countSegments(body: string) {
-  return Math.max(1, Math.ceil(body.length / 160));
-}
 
 // A bare toLocaleString() (no options) renders locale-default numeric date +
 // seconds (e.g. "28/09/2026, 09:00:00") - not readable at a glance. This matches
@@ -126,6 +124,7 @@ export function ComposePage() {
   // import goes straight into it instead of asking again.
   const [importDialogGroupId, setImportDialogGroupId] = useState<string | null>(null);
   const [showImportDialog, setShowImportDialog] = useState(false);
+  const [showLengthIssue, setShowLengthIssue] = useState(false);
 
   function openImportDialog(groupId: string | null = null) {
     setImportDialogGroupId(groupId);
@@ -207,6 +206,11 @@ export function ComposePage() {
   }, [recipientMode, selectedContacts, manualRecipients, groups.data, selectedGroupId, contactsCount.data]);
 
   const segments = countSegments(body);
+  const smsInfo = analyzeSms(body);
+  const overUnicodeLimit = isOverUnicodeLimit(body);
+  // Same text with look-alike characters made plain: if that is cheaper, special characters are costing the user credits.
+  const plainSegments = countSegments(plainifyText(body));
+  const extraSegments = smsInfo.encoding === 'unicode' ? Math.max(0, segments - plainSegments) : 0;
   const estimatedCost = segments * recipientCount;
 
   const walletBalance = session?.organization.walletBalanceCredits ?? 0;
@@ -462,6 +466,23 @@ export function ComposePage() {
       toast.error(blockers[0].message);
       return;
     }
+    if (overUnicodeLimit || extraSegments > 0) {
+      setShowLengthIssue(true);
+      return;
+    }
+    setShowConfirm(true);
+  }
+
+  function fixAndContinue() {
+    const fixed = plainifyText(body);
+    setBody(fixed);
+    setShowLengthIssue(false);
+    // Only carry on to the confirm step if the plain text is now within limits.
+    if (!isOverUnicodeLimit(fixed)) setShowConfirm(true);
+  }
+
+  function continueAnyway() {
+    setShowLengthIssue(false);
     setShowConfirm(true);
   }
 
@@ -969,7 +990,12 @@ export function ComposePage() {
               ))}
             </div>
             <div className="mt-2.5 text-sm text-muted-foreground">
-              {body.length}/160 characters — {segments} SMS segment{segments === 1 ? '' : 's'}
+              {smsInfo.length}/{smsInfo.perSingle} characters — {segments} SMS segment{segments === 1 ? '' : 's'}
+              {smsInfo.encoding === 'unicode' && (
+                <span className={extraSegments > 0 ? 'ml-1 font-medium text-destructive' : 'ml-1'}>
+                  · special characters (limit {smsInfo.perSingle} per SMS instead of 160)
+                </span>
+              )}
             </div>
             <div className="mt-2 flex items-center gap-1.5 rounded-lg border border-border/50 bg-background px-3 py-2 text-xs text-muted-foreground">
               <Info className="h-3.5 w-3.5 shrink-0" />
@@ -1053,6 +1079,46 @@ export function ComposePage() {
           </Button>
         </div>
       </div>
+
+      <Dialog open={showLengthIssue} onOpenChange={setShowLengthIssue}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{overUnicodeLimit ? 'This message may fail to send' : 'Special characters raise your SMS cost'}</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-2 text-sm text-muted-foreground">
+            <p>
+              Your message contains special characters (such as curly quotes ’ “ ”, emoji or accented letters). That
+              switches the whole message to a format that fits only {smsInfo.perSingle} characters per SMS instead of 160.
+            </p>
+            {overUnicodeLimit && (
+              <p>
+                It is <b className="text-foreground">{body.length} characters</b>, and messages like this are limited to{' '}
+                <b className="text-foreground">{UNICODE_MAX_CHARS} characters</b>, so it would be rejected.
+              </p>
+            )}
+            {extraSegments > 0 && (
+              <p>
+                As written: <b className="text-foreground">{segments} SMS segments</b> (
+                {segments * recipientCount} credits). With plain characters:{' '}
+                <b className="text-foreground">{plainSegments} segments</b> ({plainSegments * recipientCount} credits) — you would
+                save <b className="text-foreground">{extraSegments * recipientCount} credits</b>.
+              </p>
+            )}
+            <p>We can swap them for plain ones (for example ’ becomes ').</p>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowLengthIssue(false)}>
+              Edit message
+            </Button>
+            {!overUnicodeLimit && (
+              <Button variant="outline" onClick={continueAnyway}>
+                Send as is
+              </Button>
+            )}
+            <Button onClick={fixAndContinue}>Fix characters &amp; continue</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={showConfirm} onOpenChange={setShowConfirm}>
         <DialogContent>

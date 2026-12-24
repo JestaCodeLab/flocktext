@@ -45,6 +45,7 @@ import {
 } from '@/api/adminTemplates';
 import { apiErrorMessage } from '@/api/client';
 import { cn } from '@/lib/utils';
+import { countSegments } from '@/lib/smsSegments';
 import type { AdminTemplate, AnnouncementLinkItem, AnnouncementMediaItem, AnnouncementStatus, AnnouncementType } from '@/types/admin';
 
 type PageTabKey = AnnouncementType | 'templates';
@@ -577,9 +578,6 @@ function FeatureAnnouncementsTab() {
 
 const emptyTemplateForm = { name: '', body: '' };
 
-function countSegments(body: string) {
-  return Math.max(1, Math.ceil(body.length / 160));
-}
 
 function TemplatesTab() {
   const queryClient = useQueryClient();
@@ -740,7 +738,7 @@ function TemplatesTab() {
                 placeholder="Type the reusable message…"
               />
               <div className="text-xs text-muted-foreground">
-                {form.body.length}/160 characters — {countSegments(form.body)} SMS segment(s)
+                {form.body.length} characters — {countSegments(form.body)} SMS segment(s)
               </div>
             </div>
           </div>
