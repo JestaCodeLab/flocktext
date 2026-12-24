@@ -87,19 +87,19 @@ function messageStatusBadge(stats: AdminOrgMessageSummary['stats'], status?: 'se
   return { variant: 'success' as const, label: 'Delivered', className: '' };
 }
 
-// Flags a message where at least one recipient was rejected because the whole BMS
+// Flags a message where at least one recipient was rejected because the whole provider
 // call never went through (a platform-side outage/low-balance issue - see
 // services/messageSender.js's dispatch()), not an ordinary bad-number rejection.
 // Surfaces the exact thing the "SMS provider unavailable" ops alert already told an
 // admin to go check on, right on the row they need to resend once BMS is topped up.
-function BmsOutageBadge({ count }: { count: number }) {
+function ProviderFailureBadge({ count }: { count: number }) {
   if (!count) return null;
   return (
     <span
       className="inline-flex items-center gap-1 text-[11px] font-medium text-warning"
-      title={`${count} recipient${count === 1 ? '' : 's'} never reached BMS Africa - resend once the BMS balance is topped up.`}
+      title={`${count} recipient${count === 1 ? '' : 's'} never reached the SMS provider - open the message to see the provider's error under each recipient's reason, then resend.`}
     >
-      <TriangleAlert className="h-3 w-3 shrink-0" /> BMS outage
+      <TriangleAlert className="h-3 w-3 shrink-0" /> Provider failure
     </span>
   );
 }
@@ -264,7 +264,7 @@ function MessagesTable({
                   <div className="flex flex-col items-end gap-0.5">
                     <Badge variant={status.variant} className={status.className}>{status.label}</Badge>
                     <span className="text-[10px] text-muted-foreground">{deliveredCount(m.stats)}/{m.stats.total} delivered</span>
-                    <BmsOutageBadge count={m.providerUnavailableCount} />
+                    <ProviderFailureBadge count={m.providerUnavailableCount} />
                   </div>
                 }
               />
@@ -314,7 +314,7 @@ function MessagesTable({
                       {deliveredCount(m.stats)}/{m.stats.total} delivered
                     </div>
                     <div className="mt-0.5">
-                      <BmsOutageBadge count={m.providerUnavailableCount} />
+                      <ProviderFailureBadge count={m.providerUnavailableCount} />
                     </div>
                   </TableCell>
                   <TableCell>{renderActions(m)}</TableCell>

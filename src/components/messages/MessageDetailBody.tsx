@@ -603,9 +603,9 @@ function ProviderUnavailableNotice({ count }: { count: number }) {
     <div className="mb-3 flex items-start gap-2 rounded-lg border border-warning/30 bg-warning/10 p-3.5 text-sm text-warning">
       <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" />
       <div>
-        <b>{count}</b> recipient{count === 1 ? '' : 's'} never reached BMS Africa - a provider outage or low BMS balance, not a
-        bad number. Credits for {count === 1 ? 'it were' : 'them were'} already refunded automatically; resend once BMS is
-        topped up.
+        <b>{count}</b> recipient{count === 1 ? '' : 's'} never reached the SMS provider - an outage, a provider-side
+        refusal or low provider balance, not a bad number. Credits for {count === 1 ? 'it were' : 'them were'} already refunded
+        automatically; the technical reason on each row shows what the provider said. Resend once it is resolved.
       </div>
     </div>
   );
