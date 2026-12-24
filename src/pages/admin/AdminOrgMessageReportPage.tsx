@@ -14,6 +14,7 @@ import {
   fetchAdminOrgMessageRecipientsPage,
   downloadAdminOrgMessageRecipientsCsv,
   resendFailedMessage,
+  refreshAdminOrgMessageStatus,
   resendPendingMessage,
   resendSkippedMessage,
   resendUndeliveredMessage,
@@ -78,6 +79,17 @@ export function AdminOrgMessageReportPage() {
     }
     prevPendingRef.current = pendingNow;
   }, [detail.data?.stats.pending, detail.data?.stats.submitted, orgId, queryClient]);
+
+  const refresh = useMutation({
+    mutationFn: () => refreshAdminOrgMessageStatus(orgId, messageId!),
+    onSuccess: (data) => {
+      queryClient.invalidateQueries({ queryKey: ['admin-org-messages', orgId] });
+      queryClient.invalidateQueries({ queryKey: ['admin-org-messages-summary', orgId] });
+      queryClient.invalidateQueries({ queryKey: ['admin-org-message-recipients', orgId, messageId] });
+      toast.success(data.changed ? 'Delivery status updated.' : 'Already up to date - no new delivery reports yet.');
+    },
+    onError: (err) => toast.error(apiErrorMessage(err)),
+  });
 
   const resend = useMutation({
     mutationFn: () => resendPendingMessage(orgId, messageId!),
@@ -216,6 +228,8 @@ export function AdminOrgMessageReportPage() {
             detail={detail.data}
             variant="page"
             onExportCsv={() => exportCsv.mutate()}
+            onRefreshStatus={sending ? undefined : () => refresh.mutate()}
+            refreshing={refresh.isPending}
             loadRecipients={(args) => fetchAdminOrgMessageRecipientsPage(orgId, messageId!, args)}
             queryKeyBase={['admin-org-message-recipients', orgId, messageId]}
             onResend={sending ? undefined : () => resendFailed.mutate()}

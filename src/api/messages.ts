@@ -230,6 +230,13 @@ export async function downloadMessageRecipientsCsv(id: string) {
   setTimeout(() => URL.revokeObjectURL(url), 0);
 }
 
+export type RefreshStatusResult = { stats: Record<string, number>; previous: Record<string, number>; changed: boolean };
+
+export async function refreshMessageStatus(id: string) {
+  const { data } = await api.post<RefreshStatusResult>(`/messages/${id}/refresh-status`, {});
+  return data;
+}
+
 export async function cancelSendingMessage(id: string) {
   const { data } = await api.post<{ id: string; status: string; stopped: boolean }>(`/messages/${id}/cancel`, {});
   return data;

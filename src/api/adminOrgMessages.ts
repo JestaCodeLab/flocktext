@@ -136,6 +136,13 @@ export interface ResendPendingResult {
   walletBalanceCredits: number;
 }
 
+export async function refreshAdminOrgMessageStatus(orgId: string, messageId: string) {
+  const { data } = await adminApi.post<{ stats: Record<string, number>; previous: Record<string, number>; changed: boolean }>(
+    `/admin/organizations/${orgId}/messages/${messageId}/refresh-status`
+  );
+  return data;
+}
+
 export async function resendPendingMessage(orgId: string, messageId: string) {
   const { data } = await adminApi.post<ResendPendingResult>(
     `/admin/organizations/${orgId}/messages/${messageId}/resend-pending`

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { Download, RotateCcw, Send, CheckCircle2, XCircle, Clock, CreditCard, Tag, Share2, ChevronLeft, ChevronRight, ArrowRight, TriangleAlert, UserPlus, Trash2, BarChart3, ChevronDown, MessageSquare, Info } from 'lucide-react';
+import { Download, RotateCcw, Send, CheckCircle2, XCircle, Clock, CreditCard, Tag, Share2, ChevronLeft, ChevronRight, ArrowRight, TriangleAlert, UserPlus, Trash2, BarChart3, ChevronDown, MessageSquare, Info, RefreshCw } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -615,6 +615,8 @@ export function MessageDetailBody({
   detail,
   variant = 'modal',
   onExportCsv,
+  onRefreshStatus,
+  refreshing,
   onResend,
   resending,
   onResendSkipped,
@@ -632,6 +634,9 @@ export function MessageDetailBody({
   detail: MessageDetail;
   variant?: 'page' | 'modal';
   onExportCsv: () => void;
+  // Asks the SMS provider for the latest delivery reports right now (page variant header).
+  onRefreshStatus?: () => void;
+  refreshing?: boolean;
   // Bulk resend for rejected recipients - hosted by RejectedResendNotice atop the
   // Rejected tab on the page variant, and as the header button on the tab-less modal one.
   onResend?: () => void;
@@ -729,6 +734,11 @@ export function MessageDetailBody({
             <UserPlus className="h-4 w-4 text-muted-foreground" /> Recipients ({detail.stats.total})
           </div>
           <div className="flex items-center gap-2.5">
+            {onRefreshStatus && (
+              <Button size="sm" variant="outline" disabled={refreshing} onClick={onRefreshStatus}>
+                <RefreshCw className={`h-[15px] w-[15px] ${refreshing ? 'animate-spin' : ''}`} /> {refreshing ? 'Refreshing…' : 'Refresh status'}
+              </Button>
+            )}
             <StatusInfoButton />
             <Button size="sm" variant="outline" onClick={onExportCsv}>
               <Download className="h-[15px] w-[15px]" /> Export CSV

@@ -12,6 +12,7 @@ import {
   fetchMessageRecipientsPage,
   downloadMessageRecipientsCsv,
   resendFailedMessage,
+  refreshMessageStatus,
   resendSkippedMessage,
   resendUndeliveredMessage,
   resendOneRecipient,
@@ -79,6 +80,16 @@ export function MessageReportPage() {
     }
     prevPendingRef.current = pending;
   }, [detail.data?.stats.pending, detail.data?.stats.submitted, queryClient]);
+
+  const refresh = useMutation({
+    mutationFn: () => refreshMessageStatus(id!),
+    onSuccess: (data) => {
+      queryClient.invalidateQueries({ queryKey: ['message-recipients', id] });
+      queryClient.invalidateQueries({ queryKey: ['messages'] });
+      toast.success(data.changed ? 'Delivery status updated.' : 'Already up to date - no new delivery reports yet.');
+    },
+    onError: (err) => toast.error(apiErrorMessage(err)),
+  });
 
   const resend = useMutation({
     mutationFn: () => resendFailedMessage(id!),
@@ -184,6 +195,8 @@ export function MessageReportPage() {
           detail={detail.data}
           variant="page"
           onExportCsv={() => exportCsv.mutate()}
+          onRefreshStatus={detail.data.status === 'sending' ? undefined : () => refresh.mutate()}
+          refreshing={refresh.isPending}
           loadRecipients={(args) => fetchMessageRecipientsPage(id!, args)}
           // While the send is still going out, resend/remove would act on people it has already sent to
           // (the server refuses with a 409) - don't offer them until it finishes.
