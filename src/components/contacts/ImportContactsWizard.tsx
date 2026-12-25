@@ -175,6 +175,7 @@ export function ImportContactsWizard({
   const [importMethod, setImportMethod] = useState<ImportMethod>('file_upload');
   const [rawRows, setRawRows] = useState<PreviewRow[] | null>(null);
   const [skippedCount, setSkippedCount] = useState(0);
+  const [skippedRows, setSkippedRows] = useState<{ row: number | null; reason: string }[]>([]);
   const [batches, setBatches] = useState<ImportBatch[] | null>(null);
   const notifiedRef = useRef(false);
   const [groupPromptDismissed, setGroupPromptDismissed] = useState(false);
@@ -202,6 +203,7 @@ export function ImportContactsWizard({
       }
       setRawRows(data.rows);
       setSkippedCount(data.errors.length);
+      setSkippedRows(data.errors);
       setStage('preview');
     },
     onError: (err) => toast.error(apiErrorMessage(err, 'Could not read that file.')),
@@ -224,6 +226,7 @@ export function ImportContactsWizard({
       setImportMethod('copy_paste');
       setRawRows(data.rows);
       setSkippedCount(data.errors.length);
+      setSkippedRows(data.errors);
       setStage('preview');
     },
     onError: (err) => toast.error(apiErrorMessage(err, 'Could not read that text.')),
@@ -309,6 +312,7 @@ export function ImportContactsWizard({
     setFormat(null);
     setRawRows(null);
     setSkippedCount(0);
+    setSkippedRows([]);
     setBatches(null);
     notifiedRef.current = false;
     setGroupPromptDismissed(false);
@@ -335,6 +339,9 @@ export function ImportContactsWizard({
           }
           setRawRows(parsed);
           setSkippedCount(0);
+      setSkippedRows([]);
+          setSkippedRows([]);
+    setSkippedRows([]);
           setStage('preview');
         })
         .catch(() => toast.error('Could not read that file. Make sure it is a valid vCard (.vcf).'));
@@ -368,6 +375,8 @@ export function ImportContactsWizard({
       setImportMethod('phone_contacts');
       setRawRows(parsed);
       setSkippedCount(0);
+      setSkippedRows([]);
+    setSkippedRows([]);
       setStage('preview');
     } catch {
       // User cancelled the picker, or the browser denied the request - either
@@ -592,8 +601,24 @@ export function ImportContactsWizard({
           </div>
 
           {skippedCount > 0 && (
-            <div className="mb-3 text-sm text-muted-foreground">
-              {skippedCount} row{skippedCount === 1 ? '' : 's'} skipped — missing a phone number.
+            <div className="mb-3 rounded-lg border border-destructive/30 bg-destructive/5 px-3.5 py-3 text-sm">
+              <div className="font-semibold text-destructive">
+                {skippedCount} row{skippedCount === 1 ? '' : 's'} won&apos;t be imported
+              </div>
+              <div className="mt-0.5 text-muted-foreground">
+                Phone numbers must be a single 10-digit number, e.g. 024 123 4567. Fix these in your file and upload it again, or continue
+                to import the rest.
+              </div>
+              {skippedRows.length > 0 && (
+                <div className="mt-2 max-h-[160px] overflow-auto rounded-md border border-border bg-background">
+                  {skippedRows.map((e, i) => (
+                    <div key={i} className="border-b border-border px-3 py-1.5 text-xs text-muted-foreground last:border-b-0">
+                      {e.row ? `Row ${e.row}: ` : ''}
+                      {e.reason}
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           )}
 
