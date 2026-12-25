@@ -33,6 +33,7 @@ import { AdminOrganizationsPage } from '@/pages/admin/AdminOrganizationsPage';
 import { AdminOrganizationDetailPage } from '@/pages/admin/AdminOrganizationDetailPage';
 import { AdminOrgDeliveryReportPage } from '@/pages/admin/AdminOrgDeliveryReportPage';
 import { AdminOrgMessageReportPage } from '@/pages/admin/AdminOrgMessageReportPage';
+import { AdminOrgContactsPage } from '@/pages/admin/AdminOrgContactsPage';
 import { AdminDeliveryReportPage } from '@/pages/admin/AdminDeliveryReportPage';
 import { AdminTransactionsPage } from '@/pages/admin/AdminTransactionsPage';
 import { AdminPackagesPage } from '@/pages/admin/AdminPackagesPage';
@@ -112,6 +113,7 @@ function App() {
           <Route path="dashboard" element={<AdminDashboardPage />} />
           <Route path="organizations" element={<AdminOrganizationsPage />} />
           <Route path="organizations/:id" element={<AdminOrganizationDetailPage />} />
+          <Route path="organizations/:id/contacts" element={<AdminOrgContactsPage />} />
           <Route path="organizations/:id/delivery-report" element={<AdminOrgDeliveryReportPage />} />
           <Route path="organizations/:id/delivery-report/:messageId" element={<AdminOrgMessageReportPage />} />
           <Route path="delivery-report" element={<AdminDeliveryReportPage />} />

@@ -34,7 +34,6 @@ import {
 import type { LucideIcon } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { Input } from '@/components/ui/input';
-import { AdminOrgContactsTab } from '@/components/admin/AdminOrgContactsTab';
 import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
 import { Button } from '@/components/ui/button';
@@ -85,11 +84,10 @@ import { apiErrorMessage } from '@/api/client';
 import { senderIdStatusLabel, senderIdStatusVariant, isBmsRejected } from '@/lib/senderIdStatus';
 import type { AdminSenderId, AdminOrgUser, AdminOrgDetail } from '@/types/admin';
 
-type OrgTabKey = 'sender-ids' | 'users' | 'contacts' | 'api-access' | 'transactions' | 'danger-zone';
+type OrgTabKey = 'sender-ids' | 'users' | 'api-access' | 'transactions' | 'danger-zone';
 
 const ORG_TABS: { key: OrgTabKey; label: string; icon: LucideIcon }[] = [
   { key: 'users', label: 'Users', icon: UsersIcon },
-  { key: 'contacts', label: 'Contacts', icon: Smartphone },
   { key: 'sender-ids', label: 'Sender IDs', icon: BadgeCheck },
   { key: 'api-access', label: 'API Access', icon: KeyRound },
   { key: 'transactions', label: 'Transactions', icon: Receipt },
@@ -520,6 +518,9 @@ export function AdminOrganizationDetailPage() {
           >
             <RefreshCw className={`h-4 w-4 ${detail.isFetching ? 'animate-spin' : ''}`} />
           </Button>
+          <Button variant="outline" onClick={() => navigate(`/admin/organizations/${id}/contacts`)}>
+            <UsersIcon className="h-4 w-4" /> Contacts
+          </Button>
           <Button variant="outline" onClick={() => navigate(`/admin/organizations/${id}/delivery-report`)}>
             <BarChart3 className="h-4 w-4" /> Delivery report
           </Button>
@@ -806,10 +807,6 @@ export function AdminOrganizationDetailPage() {
               </TableBody>
             </Table>
           </div>
-        </TabsContent>
-
-        <TabsContent value="contacts">
-          <AdminOrgContactsTab orgId={id!} />
         </TabsContent>
 
         <TabsContent value="api-access">
