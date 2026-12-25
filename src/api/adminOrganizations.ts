@@ -147,3 +147,27 @@ export async function deleteOrganization(id: string, confirmChurchName: string) 
   });
   return data;
 }
+
+export interface AdminOrgContact {
+  id: string;
+  name: string;
+  phone: string;
+  // False when the number isn't a single valid 10-digit Ghana mobile number.
+  phoneValid: boolean;
+  source: 'manual' | 'import' | 'self_registration' | 'api';
+  dateOfBirth: string | null;
+  groups: string[];
+  createdAt: string;
+}
+
+export interface AdminOrgContactListResponse {
+  rows: AdminOrgContact[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
+export async function fetchAdminOrgContacts(id: string, params?: PageParams & { search?: string }) {
+  const { data } = await adminApi.get<AdminOrgContactListResponse>(`/admin/organizations/${id}/contacts`, { params });
+  return data;
+}
