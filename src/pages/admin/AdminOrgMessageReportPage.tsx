@@ -31,7 +31,6 @@ import { sendOutcomeText } from '@/lib/messageStatus';
 // skipped (see adminOrgMessagesController.applyStatusFilter's comment) - duplicating
 // the small label instead of exporting the full badge-variant helper.
 function statusLabel(stats: AdminOrgMessageStats) {
-  if (stats.pending > 0 && stats.delivered > 0) return 'Delivering';
   if (stats.delivered > 0 || stats.submitted > 0) return 'Delivered';
   if (stats.pending > 0) return 'Pending';
   if (stats.failed > 0) return `Failed (${stats.failed})`;

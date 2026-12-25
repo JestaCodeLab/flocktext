@@ -49,6 +49,7 @@ import {
   resendFailedMessage,
   resendPendingMessage,
   resendSkippedMessage,
+  refreshAdminOrgMessageStatus,
   deleteAdminOrgMessage,
   type AdminOrgMessageStatus,
   type AdminOrgMessageSummary,
@@ -73,9 +74,6 @@ function messageStatusBadge(stats: AdminOrgMessageSummary['stats'], status?: 'se
   if (status === 'sending') {
     const pct = stats.total > 0 ? Math.floor(((stats.total - (stats.queued ?? 0)) / stats.total) * 100) : 0;
     return { variant: 'outline' as const, label: `Sending… ${pct}%`, className: 'border-primary/30 bg-primary/10 text-primary' };
-  }
-  if (stats.pending > 0 && stats.delivered > 0) {
-    return { variant: STATUS_META.submitted.badgeVariant, label: 'Delivering', className: STATUS_META.submitted.tintClassName ?? '' };
   }
   if (stats.delivered > 0) return { variant: 'success' as const, label: 'Delivered', className: '' };
   if (stats.submitted > 0) {
@@ -186,6 +184,8 @@ function MessagesTable({
   resendingId,
   onResendFailed,
   resendingFailedId,
+  onRefresh,
+  refreshingId,
   onDelete,
   deletingId,
 }: {
@@ -200,6 +200,9 @@ function MessagesTable({
   // has nothing for it to send.
   onResendFailed?: (id: string) => void;
   resendingFailedId?: string | null;
+  // Re-checks the provider's delivery report for one message, without opening it.
+  onRefresh?: (id: string) => void;
+  refreshingId?: string | null;
   onDelete: (id: string) => void;
   deletingId?: string | null;
 }) {
@@ -217,6 +220,11 @@ function MessagesTable({
           <DropdownMenuItem className="cursor-pointer" onClick={() => onView(m)}>
             <Eye className="h-3 w-3" /> View details
           </DropdownMenuItem>
+          {onRefresh && m.status !== 'sending' && m.stats.pending + m.stats.submitted > 0 && (
+            <DropdownMenuItem className="cursor-pointer" disabled={refreshingId === m.id} onClick={() => onRefresh(m.id)}>
+              <RefreshCw className="h-3 w-3" /> Refresh status
+            </DropdownMenuItem>
+          )}
           {onResendPending && m.status !== 'sending' && (
             <DropdownMenuItem className="cursor-pointer" disabled={resendingId === m.id} onClick={() => onResendPending(m.id)}>
               <RotateCcw className="h-3 w-3" /> Resend
@@ -530,6 +538,15 @@ export function AdminOrgDeliveryReportPage() {
     onError: (err) => toast.error(apiErrorMessage(err)),
   });
 
+  const refreshStatus = useMutation({
+    mutationFn: (messageId: string) => refreshAdminOrgMessageStatus(orgId, messageId),
+    onSuccess: (data) => {
+      toast.success(data.changed ? 'Delivery status updated.' : 'Already up to date - no new delivery reports yet.');
+      invalidateAll();
+    },
+    onError: (err) => toast.error(apiErrorMessage(err)),
+  });
+
   const resendFailed = useMutation({
     mutationFn: (messageId: string) => resendFailedMessage(orgId, messageId),
     onSuccess: (data) => {
@@ -785,6 +802,8 @@ export function AdminOrgDeliveryReportPage() {
             <MessagesTable
               rows={delivered.data?.rows ?? []}
               onView={handleView}
+              onRefresh={(messageId) => refreshStatus.mutate(messageId)}
+              refreshingId={refreshStatus.isPending ? (refreshStatus.variables ?? null) : null}
               onDelete={(messageId) => setDeleteConfirmId(messageId)}
               deletingId={deleteMsg.isPending ? (deleteMsg.variables ?? null) : null}
             />
@@ -806,6 +825,8 @@ export function AdminOrgDeliveryReportPage() {
               onView={handleView}
               onResendPending={(messageId) => setResendConfirmId(messageId)}
               resendingId={resend.isPending ? (resend.variables ?? null) : null}
+              onRefresh={(messageId) => refreshStatus.mutate(messageId)}
+              refreshingId={refreshStatus.isPending ? (refreshStatus.variables ?? null) : null}
               onDelete={(messageId) => setDeleteConfirmId(messageId)}
               deletingId={deleteMsg.isPending ? (deleteMsg.variables ?? null) : null}
             />

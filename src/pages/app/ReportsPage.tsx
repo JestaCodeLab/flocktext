@@ -73,9 +73,6 @@ function messageStatusBadge(stats: MessageStats, status?: 'sent' | 'sending') {
     const pct = stats.total > 0 ? Math.floor(((stats.total - (stats.queued ?? 0)) / stats.total) * 100) : 0;
     return { variant: 'outline' as const, label: `Sending… ${pct}%`, className: 'border-primary/30 bg-primary/10 text-primary' };
   }
-  if (stats.pending > 0 && stats.delivered > 0) {
-    return { variant: STATUS_META.submitted.badgeVariant, label: 'Delivering', className: STATUS_META.submitted.tintClassName ?? '' };
-  }
   if (stats.delivered > 0) return { variant: 'success' as const, label: 'Delivered', className: '' };
   if (stats.pending > 0 || stats.submitted > 0) {
     return { variant: STATUS_META.submitted.badgeVariant, label: STATUS_META.submitted.label, className: STATUS_META.submitted.tintClassName ?? '' };

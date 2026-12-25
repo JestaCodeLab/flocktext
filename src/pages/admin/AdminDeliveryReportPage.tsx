@@ -31,7 +31,6 @@ const PAGE_SIZE = 20;
 // stats.rejected === 0 - includes still-pending/submitted rows), "failed"/"rejected"
 // each mean at least one recipient landed in that outcome.
 function messageStatusBadge(stats: AdminMessageStats) {
-  if (stats.pending > 0 && stats.delivered > 0) return { variant: 'secondary' as const, label: 'Delivering', className: '' };
   if (stats.failed > 0) return { variant: 'destructive' as const, label: `Failed (${stats.failed})`, className: '' };
   if (stats.rejected > 0) return { variant: 'outline' as const, label: `Rejected (${stats.rejected})`, className: 'border-warning/30 bg-warning/10 text-warning' };
   if (stats.pending > 0 || stats.submitted > 0) return { variant: 'secondary' as const, label: 'Pending', className: '' };
