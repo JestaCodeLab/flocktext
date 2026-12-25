@@ -23,11 +23,14 @@ export function statusBadgeVariant(status: MessageRecipientStatus) {
 // badge already uses) instead of adding a new variant - see lib/messageStatus.ts for the
 // single source of truth on label/color that this, the aggregate per-message status
 // badges, DeliveryBarChart, and StatusInfoButton all share.
-export function StatusBadge({ status }: { status: MessageRecipientStatus }) {
+export function StatusBadge({ status, reason }: { status: MessageRecipientStatus; reason?: string | null }) {
   const meta = STATUS_META[status];
+  // A 'submitted' row that never got a final report (closed out after 48h with no delivery report)
+  // reads "Delivery unconfirmed", not "Submitted" - the text probably reached the phone.
+  const unconfirmed = status === 'submitted' && !!reason && reason.startsWith('Delivery unconfirmed');
   return (
     <Badge variant={meta.badgeVariant} className={meta.tintClassName}>
-      {meta.label}
+      {unconfirmed ? 'Delivery unconfirmed' : meta.label}
     </Badge>
   );
 }
@@ -342,7 +345,7 @@ function RecipientsTable({
                 <TableCell className="font-semibold">{r.name}</TableCell>
                 <TableCell className="text-muted-foreground">{r.phone}</TableCell>
                 <TableCell>
-                  <StatusBadge status={r.status} />
+                  <StatusBadge status={r.status} reason={r.reason} />
                   {r.resentStatus && <ResentStatusNote status={r.resentStatus} />}
                 </TableCell>
                 <TableCell className="text-muted-foreground">{(showProvider ? r.reason : r.userReason) || (r.status === 'pending' ? 'Awaiting delivery report' : '—')}</TableCell>
@@ -376,7 +379,7 @@ function RecipientsTable({
             <div key={r.id} className="px-3.5 py-3">
               <div className="flex items-center justify-between gap-2">
                 <div className="min-w-0 truncate text-sm font-semibold text-foreground">{r.name}</div>
-                <StatusBadge status={r.status} />
+                <StatusBadge status={r.status} reason={r.reason} />
               </div>
               <div className="mt-0.5 text-xs text-muted-foreground">{r.phone}</div>
               <div className="mt-1 text-xs text-muted-foreground">{reason}</div>

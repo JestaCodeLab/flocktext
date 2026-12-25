@@ -460,7 +460,7 @@ export function AdminDeliveryReportPage() {
                   <MobileListCard key={r.id}>
                     <div className="mb-2 flex items-start justify-between gap-2">
                       <span className="font-semibold">{r.name}</span>
-                      <StatusBadge status={r.status} />
+                      <StatusBadge status={r.status} reason={r.reason} />
                     </div>
                     <MobileListRow label="Phone" value={r.phone} />
                     <MobileListRow label="Reason" value={r.reason || '—'} />
@@ -489,7 +489,7 @@ export function AdminDeliveryReportPage() {
                         <TableCell className="font-semibold">{r.name}</TableCell>
                         <TableCell className="text-muted-foreground">{r.phone}</TableCell>
                         <TableCell>
-                          <StatusBadge status={r.status} />
+                          <StatusBadge status={r.status} reason={r.reason} />
                         </TableCell>
                         <TableCell className="text-muted-foreground">{r.reason || '—'}</TableCell>
                         <TableCell>
