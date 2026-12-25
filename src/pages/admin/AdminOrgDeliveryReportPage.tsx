@@ -58,7 +58,7 @@ import { fetchAdminOrganizationDetail } from '@/api/adminOrganizations';
 import { apiErrorMessage } from '@/api/client';
 import type { DateRangeParams } from '@/lib/dateRange';
 import { cn } from '@/lib/utils';
-import { STATUS_META, deliveredCount, sendOutcomeText } from '@/lib/messageStatus';
+import { STATUS_META, deliveredFraction, sendOutcomeText } from '@/lib/messageStatus';
 
 const PAGE_SIZE = 20;
 
@@ -73,6 +73,9 @@ function messageStatusBadge(stats: AdminOrgMessageSummary['stats'], status?: 'se
   if (status === 'sending') {
     const pct = stats.total > 0 ? Math.floor(((stats.total - (stats.queued ?? 0)) / stats.total) * 100) : 0;
     return { variant: 'outline' as const, label: `Sending… ${pct}%`, className: 'border-primary/30 bg-primary/10 text-primary' };
+  }
+  if (stats.pending > 0 && stats.delivered > 0) {
+    return { variant: STATUS_META.submitted.badgeVariant, label: 'Delivering', className: STATUS_META.submitted.tintClassName ?? '' };
   }
   if (stats.delivered > 0) return { variant: 'success' as const, label: 'Delivered', className: '' };
   if (stats.submitted > 0) {
@@ -263,7 +266,7 @@ function MessagesTable({
                 value={
                   <div className="flex flex-col items-end gap-0.5">
                     <Badge variant={status.variant} className={status.className}>{status.label}</Badge>
-                    <span className="text-[10px] text-muted-foreground">{deliveredCount(m.stats)}/{m.stats.total} delivered</span>
+                    <span className="text-[10px] text-muted-foreground">{deliveredFraction(m.stats)}</span>
                     <ProviderFailureBadge count={m.providerUnavailableCount} />
                   </div>
                 }
@@ -311,7 +314,7 @@ function MessagesTable({
                   <TableCell>
                     <Badge variant={status.variant} className={status.className}>{status.label}</Badge>
                     <div className="mt-1 text-xs text-muted-foreground">
-                      {deliveredCount(m.stats)}/{m.stats.total} delivered
+                      {deliveredFraction(m.stats)}
                     </div>
                     <div className="mt-0.5">
                       <ProviderFailureBadge count={m.providerUnavailableCount} />

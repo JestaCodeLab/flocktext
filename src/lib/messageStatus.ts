@@ -10,6 +10,17 @@ export type MessageRecipientStatus = 'pending' | 'submitted' | 'delivered' | 'fa
 // handset - so it's delivered + submitted, not delivered alone. The per-status stat
 // cards and tabs still show the two separately. `submitted` is optional because a send
 // response's stats can omit it.
+// Thousands separators for counts shown in reports ("50,014/83,845"), always en-US so a send of 84k
+// reads the same everywhere.
+export function formatCount(n: number): string {
+  return n.toLocaleString('en-US');
+}
+
+// "50,014/83,845 delivered" - the figure shown under a message's status badge.
+export function deliveredFraction(stats: { total: number; delivered: number; submitted?: number }): string {
+  return `${formatCount(stats.delivered + (stats.submitted ?? 0))}/${formatCount(stats.total)} delivered`;
+}
+
 export function deliveredCount(stats: { delivered: number; submitted?: number }): number {
   return stats.delivered + (stats.submitted ?? 0);
 }
@@ -19,7 +30,7 @@ export function deliveredCount(stats: { delivered: number; submitted?: number })
 // misleading 0/N - say it's started instead.
 export function sendOutcomeText(verb: 'Sent' | 'Resent', stats: { total: number; delivered: number; submitted?: number; queued?: number }): string {
   if ((stats.queued ?? 0) > 0) return `${verb} started — sending to ${stats.total.toLocaleString()} recipients in the background.`;
-  return `${verb} — ${deliveredCount(stats)}/${stats.total} delivered.`;
+  return `${verb} — ${deliveredFraction(stats)}.`;
 }
 
 export const STATUS_ORDER: MessageRecipientStatus[] = ['delivered', 'submitted', 'pending', 'rejected', 'failed', 'skipped'];

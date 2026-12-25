@@ -50,7 +50,7 @@ import { apiErrorMessage } from '@/api/client';
 import { useAuthStore } from '@/store/authStore';
 import { cn } from '@/lib/utils';
 import type { DateRangeParams } from '@/lib/dateRange';
-import { STATUS_META, deliveredCount, sendOutcomeText } from '@/lib/messageStatus';
+import { STATUS_META, deliveredFraction, sendOutcomeText } from '@/lib/messageStatus';
 
 // Delivered/Failed/Rejected here refer to the whole send, not one recipient - "Failed"
 // means at least one recipient failed and "Rejected" means at least one was rejected
@@ -72,6 +72,9 @@ function messageStatusBadge(stats: MessageStats, status?: 'sent' | 'sending') {
   if (status === 'sending') {
     const pct = stats.total > 0 ? Math.floor(((stats.total - (stats.queued ?? 0)) / stats.total) * 100) : 0;
     return { variant: 'outline' as const, label: `Sending… ${pct}%`, className: 'border-primary/30 bg-primary/10 text-primary' };
+  }
+  if (stats.pending > 0 && stats.delivered > 0) {
+    return { variant: STATUS_META.submitted.badgeVariant, label: 'Delivering', className: STATUS_META.submitted.tintClassName ?? '' };
   }
   if (stats.delivered > 0) return { variant: 'success' as const, label: 'Delivered', className: '' };
   if (stats.pending > 0 || stats.submitted > 0) {
@@ -523,7 +526,7 @@ function MessagesTable({
                   <TableCell>
                     <Badge variant={status.variant} className={status.className}>{status.label}</Badge>
                     <div className="mt-1 text-xs text-muted-foreground">
-                      {deliveredCount(m.stats)}/{m.stats.total} delivered
+                      {deliveredFraction(m.stats)}
                     </div>
                   </TableCell>
                   <TableCell>
@@ -554,7 +557,7 @@ function MessagesTable({
                       {status.label}
                     </Badge>
                     <span className="text-[10px] text-muted-foreground">
-                      {deliveredCount(m.stats)}/{m.stats.total} delivered
+                      {deliveredFraction(m.stats)}
                     </span>
                   </div>
                 </div>

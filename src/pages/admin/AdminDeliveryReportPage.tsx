@@ -22,7 +22,7 @@ import {
 } from '@/api/adminMessages';
 import { apiErrorMessage } from '@/api/client';
 import { cn } from '@/lib/utils';
-import { deliveredCount } from '@/lib/messageStatus';
+import { deliveredFraction } from '@/lib/messageStatus';
 
 const PAGE_SIZE = 20;
 
@@ -31,6 +31,7 @@ const PAGE_SIZE = 20;
 // stats.rejected === 0 - includes still-pending/submitted rows), "failed"/"rejected"
 // each mean at least one recipient landed in that outcome.
 function messageStatusBadge(stats: AdminMessageStats) {
+  if (stats.pending > 0 && stats.delivered > 0) return { variant: 'secondary' as const, label: 'Delivering', className: '' };
   if (stats.failed > 0) return { variant: 'destructive' as const, label: `Failed (${stats.failed})`, className: '' };
   if (stats.rejected > 0) return { variant: 'outline' as const, label: `Rejected (${stats.rejected})`, className: 'border-warning/30 bg-warning/10 text-warning' };
   if (stats.pending > 0 || stats.submitted > 0) return { variant: 'secondary' as const, label: 'Pending', className: '' };
@@ -121,7 +122,7 @@ function MessagesTable({
                 value={
                   <div className="flex flex-col items-end gap-0.5">
                     <Badge variant={status.variant} className={status.className}>{status.label}</Badge>
-                    <span className="text-[10px] text-muted-foreground">{deliveredCount(m.stats)}/{m.stats.total} delivered</span>
+                    <span className="text-[10px] text-muted-foreground">{deliveredFraction(m.stats)}</span>
                   </div>
                 }
               />
@@ -174,7 +175,7 @@ function MessagesTable({
                   <TableCell>
                     <Badge variant={status.variant} className={status.className}>{status.label}</Badge>
                     <div className="mt-1 text-xs text-muted-foreground">
-                      {deliveredCount(m.stats)}/{m.stats.total} delivered
+                      {deliveredFraction(m.stats)}
                     </div>
                   </TableCell>
                   <TableCell>

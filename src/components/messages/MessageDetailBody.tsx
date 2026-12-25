@@ -9,7 +9,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import type { MessageDetail, MessageStats } from '@/api/messages';
 import { cn } from '@/lib/utils';
-import { STATUS_META, STATUS_ORDER, type MessageRecipientStatus } from '@/lib/messageStatus';
+import { STATUS_META, STATUS_ORDER, type MessageRecipientStatus, formatCount } from '@/lib/messageStatus';
 import { StatusInfoButton } from '@/components/messages/StatusInfoButton';
 
 const RECIPIENTS_PAGE_SIZE = 50;
@@ -734,7 +734,7 @@ export function MessageDetailBody({
 
         <div className="mb-0 flex flex-wrap items-end justify-between gap-3">
           <div className="flex items-center gap-1.5 text-[15px] font-semibold text-foreground/80">
-            <UserPlus className="h-4 w-4 text-muted-foreground" /> Recipients ({detail.stats.total})
+            <UserPlus className="h-4 w-4 text-muted-foreground" /> Recipients ({formatCount(detail.stats.total)})
           </div>
           <div className="flex items-center gap-2.5">
             {onRefreshStatus && (
@@ -757,7 +757,7 @@ export function MessageDetailBody({
           <TabsList variant="line" className="mb-2 group-data-[orientation=horizontal]/tabs:h-auto flex-wrap justify-start gap-6 p-0">
             {statusTabs.map((tabStatus) => (
               <TabsTrigger key={tabStatus} value={tabStatus} className="h-auto px-0 py-2">
-                {STATUS_META[tabStatus].label} ({detail.stats[tabStatus]})
+                {STATUS_META[tabStatus].label} ({formatCount(detail.stats[tabStatus])})
               </TabsTrigger>
             ))}
           </TabsList>
