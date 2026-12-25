@@ -168,6 +168,12 @@ function DeliveryBarChart({ stats }: { stats: Pick<MessageStats, 'delivered' | '
 // the modal variant's separate Credit stat card (removed - redundant once it's
 // shown here). The page variant keeps its own "Credit Used" stat card instead,
 // so this stays opt-in rather than always-on.
+// "6 credits per message" - what one recipient costs (the message's segment count).
+function perMessageCredits(detail: MessageDetail) {
+  const n = detail.segments || 1;
+  return `${n} ${n === 1 ? 'credit' : 'credits'} per message`;
+}
+
 function MessageCard({ detail, showCredits }: { detail: MessageDetail; showCredits?: boolean }) {
   return (
     <div className="overflow-hidden rounded-xl bg-secondary">
@@ -180,6 +186,8 @@ function MessageCard({ detail, showCredits }: { detail: MessageDetail; showCredi
               <span aria-hidden="true">·</span>
             </>
           )}
+          <span>{perMessageCredits(detail)}</span>
+          <span aria-hidden="true">·</span>
           <span>
             {new Date(detail.date).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true })}
           </span>
@@ -202,7 +210,7 @@ function MessageDetailPanel({ detail }: { detail: MessageDetail }) {
           <MessageSquare className="h-4 w-4 text-muted-foreground" /> Message
         </div>
         <span className="shrink-0 text-xs font-medium text-muted-foreground">
-          {new Date(detail.date).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true })}
+          {perMessageCredits(detail)} · {new Date(detail.date).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true })}
         </span>
       </div>
       <div className="max-h-[180px] overflow-y-auto whitespace-pre-wrap break-words rounded-lg bg-secondary p-3.5 text-[15px] leading-relaxed text-foreground">
@@ -720,7 +728,7 @@ export function MessageDetailBody({
             icon={CreditCard}
             label="Credit Used"
             value={detail.creditCost}
-            description="From your balance"
+            description={`${perMessageCredits(detail)} · from your balance`}
             tint="primary"
           />
           <MiniStatCard icon={Share2} label="Source" value={detail.source} description="Channel used" tint="purple" />
